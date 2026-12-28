@@ -19,7 +19,7 @@ Download `YUTI-OS-v0.1.iso` and boot it as a virtual CD. No installer or
 virtual hard disk is needed. Files disappear on restart unless you use
 the optional [Home snapshot disk](docs/STORAGE.md) in QEMU.
 
-### QEMU (tested)
+### QEMU
 
 Run this command in the download folder with QEMU installed.
 
@@ -27,7 +27,7 @@ Run this command in the download folder with QEMU installed.
 qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.iso
 ```
 
-### VirtualBox (untested)
+### VirtualBox
 
 1. On an x86-64 host, create an **Other (64-bit)** VM with one CPU and 512 MB of RAM.
 2. Skip unattended installation and virtual hard disk creation. Disable networking.
