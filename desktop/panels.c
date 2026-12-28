@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "motion.h"
+#include <yuti/identity.h>
 #include <yuti/log.h>
 #include <yuti/time.h>
 
@@ -80,6 +81,8 @@ static void bar(void) {
     line(106,10,106,26,BORDER);
     text(124,11,SMALL,INK,focused() == APP_COUNT ? "Desktop" : apps[focused()].name);
 
+    /* The centered credit fits between the app name and clock at 800px. */
+    draw_creator((width-creator_width())/2, 10);
     struct rect region = clock_button();
     if (hovered(region) || clock_open) fill(region,RAISED);
     struct rtc_time time;

@@ -1,6 +1,7 @@
 #include "desktop/shell.h"
 #include "desktop/activity.h"
 #include "preferences.h"
+#include <yuti/identity.h>
 #include <yuti/fs.h>
 #include <yuti/home.h>
 #include <yuti/memory.h>
@@ -106,11 +107,15 @@ bool system_ui(struct ui_event e) {
     format(info[7],80,"%lu / %lu IRQs",irq_count(1),irq_count(12));
     format(info[8],80,"%lu",input_dropped());
     format(info[9],80,"%d",count);
+    int step = b.h >= 408 ? 28 : 26;
     for (int i=0; i<10; i++) {
-        int ty = y+78+i*28;
+        int ty = y+78+i*step;
         text(x,ty,BODY,MUTED,labels[i]);
         text(x+170,ty,BODY,i == 3 ? accent : INK,info[i]);
     }
+    int credit = y+78+10*step;
+    text(x,credit,BODY,MUTED,"Created by");
+    draw_creator(x+170,credit);
     return true;
 }
 

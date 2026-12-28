@@ -26,8 +26,10 @@ def verify(iso):
                     guest.wait("splash presented")
                     guest.expect_text("splash", "Yuti OS", 4, threshold=100,
                                       region=(520, 80, 760, 160))
-                    frame = guest.expect_text("splash", "v0.1  /  x86-64", 1, threshold=78,
-                                              region=(520, 560, 760, 640))
+                    guest.expect_text("splash", "Created by Harsh Khatri", 1, threshold=78,
+                                      region=(520, 560, 760, 600))
+                    frame = guest.expect_text("splash", "(GitHub @Harsh02709)", 0, threshold=62,
+                                              region=(520, 600, 760, 640))
                     assert frame.getpixel((639, 400)) == (255, 150, 54)
                     assert frame.getpixel((640, 400)) == (255, 192, 103)
                     assert frame.crop((0, 0, 510, 720)).getbbox() is None
@@ -39,7 +41,7 @@ def verify(iso):
                         debugger.kill()
                         debugger.communicate()
             guest.boot()
-            print("PASS branded splash, title, amber seam, version and boot continuation")
+            print("PASS branded splash, title, amber seam, creator and boot continuation")
 
 
 if __name__ == "__main__":

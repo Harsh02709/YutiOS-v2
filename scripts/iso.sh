@@ -19,11 +19,17 @@ fi
 cp "$loader"/limine-bios.sys "$loader"/limine-bios-cd.bin \
     "$loader"/limine-uefi-cd.bin "$loader"/LICENSE "$stage/boot/limine/"
 cp assets/DejaVu-LICENSE.txt "$stage/"
+cat > "$stage/ORIGIN.TXT" <<'ORIGIN'
+Yuti OS v0.1
+Created by Harsh Khatri (GitHub @Harsh02709)
+https://github.com/Harsh02709/YutiOS-v2
+Compare the ISO with the SHA-256 checksum on the official release page.
+ORIGIN
 cp "$loader"/BOOTX64.EFI "$stage/EFI/BOOT/"
 # Fixed metadata by default. Preserve SOURCE_DATE_EPOCH for distribution builds.
 export TZ=UTC SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1767225600}
 stamp=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M%S00)
-xorriso -as mkisofs -quiet -V YUTI -b boot/limine/limine-bios-cd.bin \
+xorriso -as mkisofs -quiet -V YUTI -publisher "HARSH KHATRI / GITHUB.COM/HARSH02709" -b boot/limine/limine-bios-cd.bin \
     --modification-date="$stamp" --set_all_file_dates "$stamp" \
     --gpt_disk_guid modification-date -uid 0 -gid 0 -dir-mode 0755 -file-mode 0644 \
     -no-emul-boot -boot-load-size 4 -boot-info-table --efi-boot boot/limine/limine-uefi-cd.bin \

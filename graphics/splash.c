@@ -1,3 +1,4 @@
+#include <yuti/identity.h>
 #include <yuti/graphics.h>
 
 /* A split titanium Y. Each scanline has a lit bevel and a brushed face.
@@ -23,7 +24,9 @@ void splash(void) {
     int cx = width/2, size = height/4;
     int top = (height-size)/2;
     label((struct rect){0, height/6-18, width, 36}, LARGE, INK, "Yuti OS");
-    label((struct rect){0, height*5/6-12, width, 24}, BODY, MUTED, "v0.1  /  x86-64");
+    int credit = height*5/6;
+    label((struct rect){0, credit-22, width, 22}, BODY, MUTED, "Created by " YUTI_CREATOR);
+    label((struct rect){0, credit+1, width, 20}, SMALL, DIM, YUTI_PROFILE);
     for (int i = 0; i < size; ++i) {
         /* Normalize the scanline to thousandths of the logo height. */
         int t = 1000*i/size;

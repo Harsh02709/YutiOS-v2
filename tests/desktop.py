@@ -140,9 +140,13 @@ def workflow(iso):
         assert frame.size == (1280,720)
         assert frame.getpixel((640,360)) == (245,242,236)
         assert frame.getpixel((100,90))[0] > 200
+        d.expect_text("desktop", "Harsh Khatri", 1, threshold=94, region=(470, 0, 810, 36))
+        d.expect_text("desktop", "(GitHub @Harsh02709)", 0, threshold=80, region=(470, 0, 810, 36))
         d.click(500,675)
         d.wait("focus Terminal")
         d.move(1160,355)
+        d.expect_text("terminal-credit", "Created by Harsh Khatri (GitHub @Harsh02709)",
+                      threshold=94, region=(320, 230, 960, 515))
         d.type("sysinfo\nmemory\ncalc 2+3*4\n")
         d.wait("terminal command complete",3)
         terminal = d.expect_text("terminal","= 14")
@@ -209,6 +213,8 @@ def workflow(iso):
         d.key("alt-6")
         d.wait("focus System")
         d.expect_text("system","Free memory",1)
+        d.expect_text("system", "Harsh Khatri", 1, threshold=94, region=(380, 450, 980, 635))
+        d.expect_text("system", "(GitHub @Harsh02709)", 0, threshold=80, region=(380, 450, 980, 635))
         d.key("alt-7")
         d.wait("focus Settings")
         d.expect_text("settings","Preferences",4)
