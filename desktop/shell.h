@@ -1,7 +1,9 @@
 #ifndef YUTI_SHELL_H
 #define YUTI_SHELL_H
 #include <yuti/graphics.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 enum { BAR = 36, DOCK = 80, TITLE = 38 };
 struct application {
     const char *name;
@@ -40,4 +42,6 @@ void panels(void);
 bool panel_click(void);
 void cursor(void);
 bool expire_notification(uint64_t now);
+YUTI_END_DECLS
+
 #endif

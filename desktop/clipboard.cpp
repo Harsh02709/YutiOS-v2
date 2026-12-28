@@ -3,9 +3,11 @@
 #include <yuti/fs.h>
 
 /* A complete Notes document fits, including line breaks. */
-static char selection[FS_TEXT_MAX + 1];
+namespace {
+char selection[FS_TEXT_MAX + 1];
+}
 
-void clipboard_clear(void)
+void clipboard_clear()
 {
     memset(selection, 0, sizeof selection);
 }
@@ -22,7 +24,7 @@ bool clipboard_copy(const char *text, size_t length)
     return true;
 }
 
-const char *clipboard_text(void)
+const char *clipboard_text()
 {
     return selection;
 }
@@ -47,5 +49,5 @@ const char *clipboard_paste_line(char *line, size_t capacity, size_t offset)
     /* Use memmove for overlapping ranges and carry the terminator along. */
     memmove(line + offset + n, line + offset, used - offset + 1);
     memcpy(line + offset, selection, n);
-    return NULL;
+    return nullptr;
 }

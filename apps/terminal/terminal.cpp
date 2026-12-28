@@ -1,11 +1,11 @@
+#include <yuti/array.hpp>
 #include <yuti/terminal.h>
 #include <yuti/fs.h>
 #include <yuti/home.h>
 
 #include <string.h>
 
-#define COUNT(a) (sizeof(a) / sizeof(*(a)))
-#define MAX_ARGS ((TERMINAL_LINE_MAX + 1) / 2)
+static constexpr size_t MAX_ARGS = (TERMINAL_LINE_MAX + 1) / 2;
 
 struct command {
     const char *name;
@@ -15,7 +15,7 @@ struct command {
 
 /* Help, tab completion and argument validation share this table.
  * The minimum and maximum counts exclude the command name. */
-static const struct command commands[] = {
+static constexpr command commands[] = {
     {"help", "[command]", 0, 1},
     {"echo", "[text ...]", 0, MAX_ARGS},
     {"ls", "[path]", 0, 1},
@@ -54,19 +54,19 @@ static const struct command commands[] = {
 static char history[TERMINAL_HISTORY_MAX][TERMINAL_LINE_MAX + 1];
 static size_t next_history, history_count;
 
-static void clear_history(void)
+static void clear_history()
 {
     memset(history, 0, sizeof history);
     next_history = history_count = 0;
 }
 
-void terminal_init(void)
+void terminal_init()
 {
     clear_history();
     fs_init();
 }
 
-const char *terminal_cwd(void)
+const char *terminal_cwd()
 {
     return fs_cwd();
 }
@@ -74,7 +74,7 @@ const char *terminal_cwd(void)
 const char *terminal_history(size_t age)
 {
     if (age >= history_count)
-        return NULL;
+        return nullptr;
     return history[(next_history + TERMINAL_HISTORY_MAX - 1 - age) % TERMINAL_HISTORY_MAX];
 }
 
@@ -89,14 +89,14 @@ static void remember(const char *line)
 const char *terminal_complete(const char *prefix)
 {
     if (!prefix)
-        return NULL;
+        return nullptr;
     size_t length = strlen(prefix);
-    const char *match = NULL;
-    for (size_t i = 0; i < COUNT(commands); ++i) {
-        if (strncmp(prefix, commands[i].name, length) == 0) {
+    const char *match = nullptr;
+    for (const auto &cmd : commands) {
+        if (strncmp(prefix, cmd.name, length) == 0) {
             if (match)
-                return NULL;
-            match = commands[i].name;
+                return nullptr;
+            match = cmd.name;
         }
     }
     return match;
@@ -120,15 +120,15 @@ static void number(size_t value)
     terminal_output(&digits[i]);
 }
 
-static const struct command *find_command(const char *name)
+static const command *find_command(const char *name)
 {
-    for (size_t i = 0; i < COUNT(commands); ++i)
-        if (strcmp(name, commands[i].name) == 0)
-            return &commands[i];
-    return NULL;
+    for (const auto &cmd : commands)
+        if (strcmp(name, cmd.name) == 0)
+            return &cmd;
+    return nullptr;
 }
 
-static void usage(const struct command *cmd)
+static void usage(const command *cmd)
 {
     if (!cmd) {
         print_line("Unknown command. Type help for commands.");
@@ -196,7 +196,7 @@ static char *join(char **args, size_t count)
 
 static enum fs_status list(const char *path)
 {
-    const struct fs_entry *dir;
+    const fs_entry *dir;
     enum fs_status status = fs_open(path, &dir);
     if (status != FS_OK)
         return status;
@@ -205,8 +205,8 @@ static enum fs_status list(const char *path)
         return FS_OK;
     }
     size_t cursor = 0;
-    const struct fs_entry *child;
-    while ((child = fs_next(dir, &cursor)) != NULL) {
+    const fs_entry *child;
+    while ((child = fs_next(dir, &cursor)) != nullptr) {
         terminal_output(child->name);
         print_line(child->directory ? "/" : "");
     }
@@ -215,7 +215,7 @@ static enum fs_status list(const char *path)
 
 static enum fs_status cat(const char *path)
 {
-    const struct fs_entry *file;
+    const fs_entry *file;
     enum fs_status status = fs_open(path, &file);
     if (status != FS_OK)
         return status;
@@ -229,9 +229,9 @@ static enum fs_status cat(const char *path)
 
 static void search(const char *query)
 {
-    struct fs_match matches[FS_MAX_ENTRIES];
-    struct fs_hint hint;
-    size_t count = fs_search_hint(query, matches, COUNT(matches), &hint);
+    fs_match matches[FS_MAX_ENTRIES];
+    fs_hint hint;
+    size_t count = fs_search_hint(query, matches, array_count(matches), &hint);
     if (!count) {
         print_line("No local matches.");
         if (hint.length) {
@@ -242,7 +242,7 @@ static void search(const char *query)
         return;
     }
     for (size_t i = 0; i < count; ++i) {
-        const struct fs_match *hit = &matches[i];
+        const fs_match *hit = &matches[i];
         print_line(hit->file->path);
         if (hit->file->drawing) {
             print_line("  Paint drawing    80 x 48    XPM2");
@@ -263,7 +263,7 @@ static void search(const char *query)
     }
 }
 
-/* Enter in console.c lands here. For 'write sky.txt winter solstice',
+/* Enter in console.cpp lands here. For 'write sky.txt winter solstice',
  * the parser splits the command into four arguments including its name.
  * join restores the space between the last two before fs_write runs. */
 void terminal_execute(const char *line)
@@ -284,7 +284,7 @@ void terminal_execute(const char *line)
     if (!argc)
         return;
     const char *name = argv[0];
-    const struct command *cmd = find_command(name);
+    const command *cmd = find_command(name);
     size_t n = argc - 1;
     char **args = argv + 1;
     if (!cmd || n < cmd->min || n > cmd->max) {
@@ -314,9 +314,9 @@ void terminal_execute(const char *line)
             usage(find_command(args[0]));
             return;
         }
-        for (size_t i = 0; i < COUNT(commands); ++i) {
+        for (size_t i = 0; i < array_count(commands); ++i) {
             terminal_output(commands[i].name);
-            terminal_output((i + 1) % 6 == 0 || i + 1 == COUNT(commands) ? "\n" : "  ");
+            terminal_output((i + 1) % 6 == 0 || i + 1 == array_count(commands) ? "\n" : "  ");
         }
         print_line("Try help <command>. Use disk to check Home storage.");
     } else if (strcmp(name, "echo") == 0) {

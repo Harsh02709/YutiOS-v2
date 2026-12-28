@@ -1,3 +1,4 @@
+#include <yuti/clip.hpp>
 #include <string.h>
 #include <yuti/identity.h>
 #include <yuti/calc.h>
@@ -10,7 +11,7 @@
 #include <yuti/fs.h>
 #include <yuti/user.h>
 
-_Static_assert(FS_TEXT_MAX <= USER_INPUT_MAX, "user file input limit");
+static_assert(FS_TEXT_MAX <= USER_INPUT_MAX, "user file input limit");
 
 enum { LINES = 256, COLS = 160, CELL = 9, LEADING = 20 };
 enum tone { OUTPUT, INPUT, RESULT, ERROR, HINT };
@@ -55,12 +56,12 @@ static void print(enum tone tone, const char *fmt, ...) {
     terminal_output("\n");
 }
 
-/* The shell checks the command and arguments in terminal.c. This side
+/* The shell checks the command and arguments in terminal.cpp. This side
  * connects it to hardware counters, the calculator and user programs. */
 bool terminal_system(const char *cmd, const char *args) {
     char cpu[49], result[64];
     struct memory_stats m = memory_stats();
-    struct rtc_time t;
+    rtc_time t;
     cpu_brand(cpu);
     if (!strcmp(cmd,"clear")) {
         row = available = scroll = 0;
@@ -81,7 +82,7 @@ bool terminal_system(const char *cmd, const char *args) {
                     !strcmp(args,"duet") ? user_duet() :
                     "Use run hello, run duet, wc path or letters path");
     else if (!strcmp(cmd,"wc") || !strcmp(cmd,"letters")) {
-        const struct fs_entry *file;
+        const fs_entry *file;
         enum fs_status status = fs_open(args,&file);
         if (status == FS_OK && file->directory) status = FS_IS_DIR;
         if (status != FS_OK) print(ERROR,"%s: %s",cmd,fs_error(status));
@@ -98,7 +99,7 @@ bool terminal_system(const char *cmd, const char *args) {
     return true;
 }
 
-static void edit(struct ui_event e) {
+static void edit(ui_event e) {
     int len = strlen(command);
     scroll = 0;
     if (e.key == KEY_ENTER || e.key == KEY_NUM_ENTER) {
@@ -151,7 +152,7 @@ static void edit(struct ui_event e) {
     }
 }
 
-static void header(struct rect b, bool can_scroll) {
+static void header(rect b, bool can_scroll) {
     int x = b.x+20, right = b.x+b.w-20, y = b.y+14;
     line(x,b.y+40,right,b.y+40,BORDER);
     if (can_scroll) {
@@ -174,28 +175,27 @@ static void header(struct rect b, bool can_scroll) {
     text(x,y,SMALL,accent,path);
 }
 
-static void prompt(struct rect b, int y, int cells) {
+static void prompt(rect b, int y, int cells) {
     int x = b.x+20;
-    round_box((struct rect){x-9,y-3,b.w-22,25},6,PANEL);
+    round_box(rect{x-9,y-3,b.w-22,25},6,PANEL);
     text(x,y,MONO,accent,">");
     x += 2*CELL;
     cells -= 2;
     int start = pos >= cells ? pos-cells+1 : 0;
-    struct rect old = clip_to((struct rect){x,y,cells*CELL,LEADING});
+    const ScopedClip clip_scope(rect{x,y,cells*CELL,LEADING});
     text(x,y,MONO,INK,command+start);
     int caret = x+(pos-start)*CELL;
-    if (command[pos]) fill((struct rect){caret,y+16,CELL,2},accent);
-    else fill((struct rect){caret,y,2,18},accent);
-    restore_clip(old);
+    if (command[pos]) fill(rect{caret,y+16,CELL,2},accent);
+    else fill(rect{caret,y,2,18},accent);
 }
 
 static int rows(const struct entry *entry, int cols) {
     return entry->length ? (entry->length+cols-1)/cols : 1;
 }
 
-static void draw(struct rect b) {
+static void draw(rect b) {
     const uint32_t colors[] = {
-        [INPUT]=accent, [OUTPUT]=INK, [RESULT]=0xafe4bf, [ERROR]=0xffbfb2, [HINT]=MUTED
+        INK, accent, 0xafe4bf, 0xffbfb2, MUTED  // OUTPUT, INPUT, RESULT, ERROR, HINT
     };
     int cols = (b.w-42)/CELL, y = b.y+b.h-37;
     int visible = (y-b.y-50)/LEADING;
@@ -224,7 +224,7 @@ static void draw(struct rect b) {
     }
 }
 
-bool terminal_ui(struct ui_event e) {
+bool terminal_ui(ui_event e) {
     if (!started) {
         print(OUTPUT,"Yuti OS 0.1   /   Type help to list commands.");
         print(HINT,YUTI_CREDIT);

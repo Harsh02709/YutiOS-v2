@@ -2,7 +2,9 @@
 #define YUTI_CALC_H
 
 #include <stdbool.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 /*
  * Evaluate at most 255 expression bytes. Always writes a NUL-terminated
  * decimal result or error message given a 64-byte output buffer. Fixed
@@ -24,5 +26,6 @@ bool calc_eval_angle(const char *expr, bool degrees, char output[64]);
 struct calc_forms { char hex[9], oct[12], bin[33]; };
 bool calc_eval_width(const char *expr, bool degrees, unsigned bits,
                      char output[64], struct calc_forms *forms);
+YUTI_END_DECLS
 
 #endif

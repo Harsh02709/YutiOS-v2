@@ -2,16 +2,17 @@
 #define YUTI_UI_H
 
 #include <yuti/platform.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 /* The order also selects the dock icon and the Alt+number shortcut.
- * Keep the app table in desktop/windows.c and scripts/assets.py in sync. */
+ * Keep the app table in desktop/windows.cpp and scripts/assets.py in sync. */
 enum app { FILES, TERMINAL, SEARCH, CALCULATOR, NOTES, SYSTEM, SETTINGS, PAINT, APP_COUNT };
 struct rect { int x, y, w, h; };
 enum font { SMALL, BODY, BOLD, MONO, LARGE }; /* pixel heights 13, 15, 15, 14 (advance 9), 24 */
-enum color {
+static const uint32_t
     BG = 0x19191b, PANEL = 0x242427, RAISED = 0x323236, BORDER = 0x424244,
-    INK = 0xf5f2ec, MUTED = 0xb8b5af, DIM = 0x919194, DANGER = 0xff9382
-};
+    INK = 0xf5f2ec, MUTED = 0xb8b5af, DIM = 0x919194, DANGER = 0xff9382;
 extern uint32_t accent;
 
 bool inside(struct rect box, int x, int y);
@@ -54,4 +55,6 @@ void search_folder(const char *directory); /* canonical path from Files */
 void launch(enum app app);
 void close_app(enum app app);
 void notify(const char *message);
+YUTI_END_DECLS
+
 #endif

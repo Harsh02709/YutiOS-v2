@@ -15,7 +15,8 @@ static inline bool lift_step(struct lift *s, uint64_t now, bool hot, bool enable
     int old = s->offset;
     int goal = hot ? LIFT_PIXELS : 0;
     if (!enabled) {
-        *s = (struct lift){0};
+        const struct lift idle = {0, 0, 0, 0};
+        *s = idle;
     } else if (goal != s->goal) {
         s->from = old;
         s->goal = goal;

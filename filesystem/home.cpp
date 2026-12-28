@@ -5,39 +5,44 @@
 #include <yuti/log.h>
 
 /* Two independent slots. The header sector is the commit record. */
-#define SLOT_SECTORS (IDE_SECTORS / 2)
-#define SECTOR IDE_SECTOR_SIZE
-#define ROUND_UP(n) (((n) + SECTOR - 1) / SECTOR * SECTOR)
-_Static_assert(ROUND_UP(SNAPSHOT_MAX) <= (SLOT_SECTORS - 1) * SECTOR, "Home slot too small");
+static constexpr uint32_t SLOT_SECTORS = IDE_SECTORS / 2;
+static constexpr uint32_t SECTOR = IDE_SECTOR_SIZE;
 
-static const uint8_t magic[8] = "YUTIHOME";
+static constexpr size_t sector_bytes(size_t bytes) {
+    return (bytes + SECTOR - 1) / SECTOR * SECTOR;
+}
+
+static_assert(sector_bytes(SNAPSHOT_MAX) <= (SLOT_SECTORS - 1) * SECTOR, "Home slot too small");
+
+static constexpr uint8_t magic[] = {'Y','U','T','I','H','O','M','E'};
 enum { VERSION = 8, GENERATION = 12, LENGTH = 16, BODY_CRC = 20, HEADER_CRC = SECTOR - 4 };
-static uint8_t body[ROUND_UP(SNAPSHOT_MAX)];
+static_assert(sizeof magic == VERSION);
+static uint8_t body[sector_bytes(SNAPSHOT_MAX)];
 static enum home_state state;
 static uint32_t generation;
 
-enum home_state home_state(void) { return state; }
-uint32_t home_generation(void) { return generation; }
+enum home_state home_state() { return state; }
+uint32_t home_generation() { return generation; }
 
-bool home_writable(void)
+bool home_writable()
 {
     return generation < UINT32_MAX &&
            (state == HOME_BLANK || state == HOME_RESTORED ||
             state == HOME_RECOVERED || state == HOME_SAVED);
 }
 
-const char *home_message(void)
+const char *home_message()
 {
-    static const char *const messages[] = {
-        [HOME_RAM] = "RAM only. Files disappear on reboot.",
-        [HOME_REJECTED] = "Wrong disk. Using RAM only.",
-        [HOME_DAMAGED] = "No valid snapshot. Disk locked.",
-        [HOME_IO_ERROR] = "Disk error. Snapshot unconfirmed.",
-        [HOME_BLANK] = "Ready for the first Home snapshot.",
-        [HOME_RESTORED] = "Restored Home from disk.",
-        [HOME_RECOVERED] = "Recovered Home from one valid copy.",
-        [HOME_SAVED] = "Home snapshot saved.",
-        [HOME_INCOMPATIBLE] = "Incompatible disk. Writes disabled."
+    static constexpr const char *messages[] = {
+        "RAM only. Files disappear on reboot.", // HOME_RAM
+        "Wrong disk. Using RAM only.", // HOME_REJECTED
+        "No valid snapshot. Disk locked.", // HOME_DAMAGED
+        "Disk error. Snapshot unconfirmed.", // HOME_IO_ERROR
+        "Ready for the first Home snapshot.", // HOME_BLANK
+        "Restored Home from disk.", // HOME_RESTORED
+        "Recovered Home from one valid copy.", // HOME_RECOVERED
+        "Home snapshot saved.", // HOME_SAVED
+        "Incompatible disk. Writes disabled." // HOME_INCOMPATIBLE
     };
     if (generation == UINT32_MAX)
         return "Snapshot limit reached. Disk locked.";
@@ -46,7 +51,7 @@ const char *home_message(void)
 
 static void report(enum home_state next)
 {
-    static const char *const labels[] = {
+    static constexpr const char *labels[] = {
         "RAM only", "rejected", "damaged", "I/O error", "blank", "restored", "recovered", "saved",
         "incompatible"
     };
@@ -87,7 +92,7 @@ static bool empty(const uint8_t *sector)
 
 /* Never infer "blank" from two missing headers. Foreign data or a failed
  * first save must be preserved for inspection outside the guest. */
-static enum home_state check_blank(void)
+static enum home_state check_blank()
 {
     uint8_t sector[SECTOR];
     for (uint32_t i = 1; i < IDE_SECTORS; ++i) {
@@ -108,7 +113,7 @@ static uint32_t sequence(const uint8_t *h, unsigned slot)
     return seq;
 }
 
-static enum home_state mount(void)
+static enum home_state mount()
 {
     switch (ide_probe()) {
     case IDE_ABSENT: return HOME_RAM;
@@ -124,7 +129,7 @@ static enum home_state mount(void)
         return check_blank();
 
     /* Don't let an older build replace an intact snapshot it cannot read. */
-    uint32_t seq[2] = {0};
+    uint32_t seq[2] = {};
     for (unsigned slot = 0; slot < 2; ++slot) {
         const uint8_t *h = headers[slot];
         if (memcmp(h, magic, sizeof magic) || crc32(h, HEADER_CRC) != get32(h + HEADER_CRC))
@@ -159,7 +164,7 @@ static enum home_state mount(void)
     return HOME_DAMAGED;
 }
 
-void home_init(void)
+void home_init()
 {
     generation = 0;
     report(mount());
@@ -171,13 +176,13 @@ void home_init(void)
 static bool commit(uint32_t len)
 {
     const uint32_t base = (generation % 2) * SLOT_SECTORS;
-    uint8_t h[SECTOR] = {0}, check[SECTOR];
+    uint8_t h[SECTOR] = {}, check[SECTOR];
     memcpy(h, magic, sizeof magic);
     put32(h + VERSION, 1);
     if (!ide_write(base, h) || !ide_flush())
         return false;
 
-    memset(body + len, 0, ROUND_UP(len) - len);
+    memset(body + len, 0, sector_bytes(len) - len);
     for (uint32_t offset = 0; offset < len; offset += SECTOR)
         if (!ide_write(base + 1 + offset / SECTOR, body + offset))
             return false;
@@ -198,7 +203,7 @@ static bool commit(uint32_t len)
     return true;
 }
 
-bool home_save(void)
+bool home_save()
 {
     if (!home_writable())
         return false;

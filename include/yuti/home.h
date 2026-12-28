@@ -3,7 +3,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 /* Single main thread. Call home_init once, immediately after fs_init. */
 enum home_state {
     HOME_RAM, HOME_REJECTED, HOME_DAMAGED, HOME_IO_ERROR,
@@ -18,5 +20,6 @@ bool home_writable(void);
 /* Commit the saved Home tree to the other disk slot. Unsaved editor
  * buffers never enter the snapshot. Check home_message() on failure. */
 bool home_save(void);
+YUTI_END_DECLS
 
 #endif

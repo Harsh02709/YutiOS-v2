@@ -15,11 +15,13 @@ export QEMU_MODULE_DIR := $(TOOLS)/lib/x86_64-linux-gnu/qemu
 endif
 
 KCC := $(CROSS)gcc
+KCXX := $(CROSS)g++
+CXX17 := -std=c++17 -fno-rtti -fno-exceptions -fno-threadsafe-statics -fno-use-cxa-atexit
 KLD := $(CROSS)ld
 WARN := -Wall -Wextra -Werror
 # Interrupts during kernel code can push a frame onto the current stack.
 # Disable the red zone so GCC keeps live data above that frame.
-KFLAGS := -std=c17 $(WARN) -Iinclude -I. -I$(LIMINE) -ffreestanding -m64 -mcmodel=kernel \
+KFLAGS := $(WARN) -Iinclude -I. -I$(LIMINE) -ffreestanding -m64 -mcmodel=kernel \
           -mno-red-zone -mgeneral-regs-only -fno-stack-protector -fno-pie -fno-pic \
           -fno-asynchronous-unwind-tables -fno-omit-frame-pointer -MMD -MP -g
 ifeq ($(MODE),release)
@@ -29,13 +31,14 @@ KFLAGS += -Og
 else
 $(error MODE must be release or debug)
 endif
-CSRC := $(wildcard kernel/*.c kernel/scheduler/*.c lib/*.c arch/x86_64/*.c memory/*.c drivers/*/*.c graphics/*.c desktop/*.c filesystem/*.c apps/*/*.c)
+CSRC := $(wildcard kernel/*.c kernel/scheduler/*.c lib/*.c arch/x86_64/*.c memory/*.c drivers/*/*.c)
+CXXSRC := $(wildcard graphics/*.cpp desktop/*.cpp filesystem/*.cpp apps/*/*.cpp)
 ASM := $(wildcard arch/x86_64/*.asm arch/x86_64/assembly/*.asm)
 USER_APPS := hello wc duet fold letters
 USER_OBJECTS := $(USER_APPS:%=$(OUT)/user/%.o)
 USER_ELFS := $(USER_APPS:%=$(OUT)/%.elf)
 USER_IMAGES := $(USER_APPS:%=$(OUT)/%-image.o)
-OBJ := $(CSRC:%.c=$(OUT)/%.o) $(ASM:%.asm=$(OUT)/%.o) $(OUT)/assets.o $(USER_IMAGES)
+OBJ := $(CSRC:%.c=$(OUT)/%.o) $(CXXSRC:%.cpp=$(OUT)/%.cpp.o) $(ASM:%.asm=$(OUT)/%.o) $(OUT)/assets.o $(USER_IMAGES)
 QEMU = sh scripts/qemu.sh -cdrom $(ISO) -serial stdio
 
 .PHONY: all setup kernel iso run debug clean test test-boot test-unit
@@ -48,7 +51,7 @@ package:
 	python3 scripts/package.py
 setup:
 	python3 -c "from PIL import Image, ImageFont"
-	@for t in git make cc $(KCC) $(KLD) nasm xorriso qemu-system-x86_64 python3; do command -v $$t || exit 1; done
+	@for t in git make cc $(CXX) $(KCC) $(KCXX) $(KLD) nasm xorriso qemu-system-x86_64 python3; do command -v $$t || exit 1; done
 	sh scripts/limine.sh
 kernel: $(ELF)
 iso: $(ISO)
@@ -62,14 +65,17 @@ $(LIMINE)/limine:
 	sh scripts/limine.sh
 $(OUT)/%.o: %.c | $(LIMINE)/limine
 	@mkdir -p $(@D)
-	$(KCC) $(KFLAGS) -c $< -o $@
+	$(KCC) -std=c17 $(KFLAGS) -c $< -o $@
+$(OUT)/%.cpp.o: %.cpp | $(LIMINE)/limine
+	@mkdir -p $(@D)
+	$(KCXX) $(CXX17) $(KFLAGS) -c $< -o $@
 $(OUT)/%.o: %.asm
 	@mkdir -p $(@D)
 	nasm -f elf64 -g -F dwarf -Werror $< -o $@
 # Each embedded ELF has a single loadable segment that fits in one page.
 $(USER_OBJECTS): $(OUT)/user/%.o: user/%.c user/runtime.h include/yuti/user.h
 	@mkdir -p $(@D)
-	$(KCC) $(filter-out -mcmodel=kernel,$(KFLAGS)) -mcmodel=small -c $< -o $@
+	$(KCC) -std=c17 $(filter-out -mcmodel=kernel,$(KFLAGS)) -mcmodel=small -c $< -o $@
 $(USER_ELFS): $(OUT)/%.elf: $(OUT)/user/%.o user/linker.ld
 	$(KLD) -static -z max-page-size=0x1000 --fatal-warnings -T user/linker.ld -o $@ $<
 	@test -z "$$(nm -u $@)"
@@ -163,25 +169,30 @@ test: test-unit test-boot
 test-boot: iso
 	python3 tests/boot.py $(ISO)
 # Host tests link selected production files into ordinary executables.
-# Headers trigger rebuilds too, so the shared rule below filters $^ to .c
-# files before passing it to cc. A few suites also need assembly or assets.
-RAMFS := filesystem/ramfs.c filesystem/search.c include/yuti/fs.h filesystem/index.h \
+# Compile production C++ separately so the C tests exercise the same ABI.
+HOST_CXXOBJ := $(CXXSRC:%.cpp=build/host/%.cpp.o)
+-include $(wildcard $(HOST_CXXOBJ:.o=.d))
+build/host/%.cpp.o: %.cpp | $(LIMINE)/limine
+	@mkdir -p $(@D)
+	$(CXX) $(CXX17) $(WARN) -O2 -ffreestanding -Iinclude -I. -I$(LIMINE) -MMD -MP -c $< -o $@
+
+RAMFS := build/host/filesystem/ramfs.cpp.o build/host/filesystem/search.cpp.o include/yuti/fs.h filesystem/index.h \
          lib/xpm.c include/yuti/xpm.h lib/format.c include/yuti/log.h
-SNAPSHOT := $(RAMFS) filesystem/snapshot.c filesystem/snapshot.h
-STORAGE := $(SNAPSHOT) filesystem/home.c include/yuti/home.h include/yuti/ide.h include/yuti/log.h
-CLIPBOARD := desktop/clipboard.c include/yuti/clipboard.h
+SNAPSHOT := $(RAMFS) build/host/filesystem/snapshot.cpp.o filesystem/snapshot.h
+STORAGE := $(SNAPSHOT) build/host/filesystem/home.cpp.o include/yuti/home.h include/yuti/ide.h include/yuti/log.h
+CLIPBOARD := build/host/desktop/clipboard.cpp.o include/yuti/clipboard.h
 build/unit/clipboard: tests/unit/clipboard.c $(CLIPBOARD) include/yuti/fs.h include/yuti/terminal.h
 build/unit/search: tests/unit/search.c $(SNAPSHOT)
-build/unit/time: tests/unit/time.c apps/clock/time.c lib/format.c include/yuti/time.h include/yuti/platform.h include/yuti/log.h
-build/unit/snap: tests/unit/snap.c desktop/snap.c desktop/snap.h desktop/shell.h include/yuti/ui.h include/yuti/platform.h
-build/unit/paint: tests/unit/paint.c apps/paint/paint.c graphics/image.c apps/dialog.h $(RAMFS) include/yuti/ui.h include/yuti/graphics.h include/yuti/home.h include/yuti/log.h
+build/unit/time: tests/unit/time.c build/host/apps/clock/time.cpp.o lib/format.c include/yuti/time.h include/yuti/platform.h include/yuti/log.h
+build/unit/snap: tests/unit/snap.c build/host/desktop/snap.cpp.o desktop/snap.h desktop/shell.h include/yuti/ui.h include/yuti/platform.h
+build/unit/paint: tests/unit/paint.c build/host/apps/paint/paint.cpp.o build/host/graphics/image.cpp.o apps/dialog.hpp $(RAMFS) include/yuti/ui.h include/yuti/graphics.h include/yuti/home.h include/yuti/log.h
 # Mode-specific so switching back to debug cannot use the release user image.
 $(OUT)/unit/elf: tests/unit/elf.c kernel/elf.c $(USER_IMAGES) include/yuti/elf.h include/yuti/memory.h include/yuti/paging.h
 	@mkdir -p $(@D)
 	cc -std=c17 $(WARN) -O2 -fno-builtin -Iinclude -Wl,-z,noexecstack $(filter %.c %.o,$^) -o $@
 build/unit/motion: tests/unit/motion.c desktop/motion.h include/yuti/platform.h
 build/unit/activity: tests/unit/activity.c desktop/activity.h include/yuti/platform.h
-build/unit/preferences: tests/unit/preferences.c apps/system/preferences.c apps/system/preferences.h include/yuti/graphics.h $(SNAPSHOT)
+build/unit/preferences: tests/unit/preferences.c build/host/apps/system/preferences.cpp.o apps/system/preferences.h include/yuti/graphics.h $(SNAPSHOT)
 build/unit/pipe: tests/unit/pipe.c kernel/pipe.c include/yuti/pipe.h
 UNIT_SUITES := pipe preferences activity motion probe paint snap scheduler time search clipboard snapshot storage files graphics memory runtime input terminal calc
 test-unit: $(OUT)/unit/elf $(addprefix build/unit/,$(UNIT_SUITES))
@@ -197,18 +208,18 @@ build/unit/scheduler: tests/unit/scheduler.c kernel/scheduler/workers.c $(OUT)/a
 	@mkdir -p $(@D)
 	cc -std=c17 $(WARN) -O2 -fno-omit-frame-pointer -Iinclude $(filter %.c %.o,$^) -o $@
 build/unit/input: tests/unit/input.c drivers/input/decode.c drivers/input/decode.h include/yuti/platform.h
-build/unit/terminal: tests/unit/terminal.c $(STORAGE) tests/unit/no_disk.c apps/terminal/terminal.c include/yuti/terminal.h
-build/unit/calc: tests/unit/calc.c apps/calculator/eval.c include/yuti/calc.h
+build/unit/terminal: tests/unit/terminal.c $(STORAGE) tests/unit/no_disk.c build/host/apps/terminal/terminal.cpp.o include/yuti/terminal.h
+build/unit/calc: tests/unit/calc.c build/host/apps/calculator/eval.cpp.o include/yuti/calc.h
 build/unit/memory: tests/unit/memory.c memory/allocator.c include/yuti/memory.h
 build/unit/runtime: tests/unit/runtime.c lib/format.c lib/string.c include/yuti/log.h include/string.h
 build/unit/%:
 	@mkdir -p $(@D)
-	cc -std=c17 $(WARN) -O2 -fno-builtin -Iinclude -I. $(filter %.c,$^) -o $@
+	cc -std=c17 $(WARN) -O2 -fno-builtin -Iinclude -I. $(filter %.c %.o,$^) -o $@
 clean:
 	rm -rf build
 -include $(OBJ:.o=.d) $(USER_OBJECTS:.o=.d) $(OUT)/tests/pipe_check.d
 
-build/unit/files: tests/unit/files.c $(CLIPBOARD) apps/explorer/explorer.c apps/notes/notes.c apps/paint/paint.c graphics/image.c apps/dialog.h include/yuti/user.h $(STORAGE) tests/unit/no_disk.c include/yuti/ui.h include/yuti/platform.h include/yuti/graphics.h
-build/unit/graphics: tests/unit/graphics.c tests/unit/compositor.c desktop/compositor.c desktop/shell.h graphics/render.c graphics/splash.c memory/allocator.c $(OUT)/assets.o include/yuti/graphics.h include/yuti/ui.h include/yuti/memory.h include/yuti/paging.h | $(LIMINE)/limine
+build/unit/files: tests/unit/files.c $(CLIPBOARD) build/host/apps/explorer/explorer.cpp.o build/host/apps/notes/notes.cpp.o build/host/apps/paint/paint.cpp.o build/host/graphics/image.cpp.o apps/dialog.hpp include/yuti/user.h $(STORAGE) tests/unit/no_disk.c include/yuti/ui.h include/yuti/platform.h include/yuti/graphics.h
+build/unit/graphics: tests/unit/graphics.c tests/unit/compositor.c build/host/desktop/compositor.cpp.o desktop/shell.h build/host/graphics/render.cpp.o build/host/graphics/splash.cpp.o memory/allocator.c $(OUT)/assets.o include/yuti/graphics.h include/yuti/ui.h include/yuti/memory.h include/yuti/paging.h | $(LIMINE)/limine
 	@mkdir -p $(@D)
 	cc -std=c17 $(WARN) -fno-builtin -Iinclude -I$(LIMINE) -O2 -Wl,-z,noexecstack $(filter %.c %.o,$^) -o $@

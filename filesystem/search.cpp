@@ -6,19 +6,19 @@
 /* An inverted index with a fixed memory budget. Each bucket records a set of
  * documents containing a given word prefix. Longer words share an eight-byte
  * key; every candidate is verified so collisions never become results. */
-#define BUCKETS 8192
-#define PREFIX_LIMIT 8
-_Static_assert(FS_MAX_ENTRIES <= 64, "posting bits must fit in a uint64_t");
+static constexpr int BUCKETS = 8192;
+static constexpr int PREFIX_LIMIT = 8;
+static_assert(FS_MAX_ENTRIES <= 64, "posting bits must fit in a uint64_t");
 static uint64_t postings[BUCKETS];
-static const struct fs_entry *documents[FS_MAX_ENTRIES];
+static const fs_entry *documents[FS_MAX_ENTRIES];
 static uint64_t revision;
 
-uint64_t fs_index_revision(void) { return revision; }
+uint64_t fs_index_revision() { return revision; }
 
-struct fs_index_stats fs_index_stats(void)
+struct fs_index_stats fs_index_stats()
 {
     struct fs_index_stats stats = {
-        .buckets = BUCKETS, .bytes = sizeof postings + sizeof documents
+        0, 0, BUCKETS, sizeof postings + sizeof documents
     };
     for (size_t i = 0; i < BUCKETS; ++i)
         if (postings[i]) ++stats.used;
@@ -78,14 +78,14 @@ static void update_field(const char *field, uint64_t bit, bool insert)
     }
 }
 
-void index_reset(void)
+void index_reset()
 {
     ++revision;
     memset(postings, 0, sizeof postings);
     memset(documents, 0, sizeof documents);
 }
 
-void index_insert(size_t id, const struct fs_entry *entry)
+void index_insert(size_t id, const fs_entry *entry)
 {
     ++revision;
     if (entry->directory)
@@ -101,7 +101,7 @@ void index_remove(size_t id)
     if (documents[id]) {
         update_field(documents[id]->path, UINT64_C(1) << id, false);
         update_field(documents[id]->text, UINT64_C(1) << id, false);
-        documents[id] = NULL;
+        documents[id] = nullptr;
     }
 }
 
@@ -197,18 +197,18 @@ static uint64_t candidates_for(struct word term, enum token kind)
 static const char *find_phrase(const char *s, size_t n, struct word phrase)
 {
     if (phrase.length > n)
-        return NULL;
+        return nullptr;
     unsigned char last = lowercase(phrase.start[phrase.length - 1]);
     for (size_t i = 0; i <= n - phrase.length; ++i)
         if (lowercase(s[i + phrase.length - 1]) == last &&
             equal_bytes(s + i, phrase.start, phrase.length))
             return s + i;
-    return NULL;
+    return nullptr;
 }
 
-static size_t rank_phrase(struct fs_match *hit, struct word phrase)
+static size_t rank_phrase(fs_match *hit, struct word phrase)
 {
-    const struct fs_entry *file = hit->file;
+    const fs_entry *file = hit->file;
     const char *body = find_phrase(file->text, file->size, phrase);
     if (body) {
         size_t offset = (size_t)(body - file->text);
@@ -225,9 +225,9 @@ static size_t rank_phrase(struct fs_match *hit, struct word phrase)
 }
 
 /* Prefer exact matches to prefixes, filename to body, body to parent path. */
-static size_t rank_prefix(struct fs_match *hit, struct word term)
+static size_t rank_prefix(fs_match *hit, struct word term)
 {
-    const struct fs_entry *file = hit->file;
+    const fs_entry *file = hit->file;
     struct word word;
     size_t best = 0;
     const char *path = file->path;
@@ -261,7 +261,7 @@ struct filters {
     enum token scope, type;
 };
 
-static bool allowed(const struct fs_entry *file, const struct filters *filter)
+static bool allowed(const fs_entry *file, const filters *filter)
 {
     size_t n = filter->length;
     return (!n || (!strncmp(file->path, filter->directory, n) && file->path[n] == '/')) &&
@@ -287,8 +287,8 @@ static bool one_edit(struct word a, struct word b)
            equal_bytes(a.start+i+2, b.start+i+2, a.length-i-2);
 }
 
-static void suggest(const char *query, struct word term, const struct filters *filter,
-                    struct fs_hint *hint)
+static void suggest(const char *query, struct word term, const filters *filter,
+                    fs_hint *hint)
 {
     if (term.length < 4 || term.length > 32) return;
     bool filter_position = term.start[term.length] == ':' &&
@@ -297,7 +297,7 @@ static void suggest(const char *query, struct word term, const struct filters *f
      * Only offer words from files the active filters allow. */
     for (int body = 0; body <= 1; ++body) {
         for (size_t id = 0; id < FS_MAX_ENTRIES; ++id) {
-            const struct fs_entry *file = documents[id];
+            const fs_entry *file = documents[id];
             if (!file || !allowed(file,filter) || (body && file->drawing)) continue;
             const char *cursor = body ? file->text : file->name;
             struct word w;
@@ -316,12 +316,12 @@ static void suggest(const char *query, struct word term, const struct filters *f
     }
 }
 
-static struct fs_match rank_file(const struct fs_entry *file, const char *query,
-                                 const struct filters *filter)
+static fs_match rank_file(const fs_entry *file, const char *query,
+                                 const filters *filter)
 {
-    if (!allowed(file,filter)) return (struct fs_match){0};
+    if (!allowed(file,filter)) return fs_match{};
 
-    struct fs_match hit = {.file = file, .offset = file->size};
+    fs_match hit = {file, 0, file->size, 0};
     const char *cursor = query;
     enum token kind;
     struct word term;
@@ -330,7 +330,7 @@ static struct fs_match rank_file(const struct fs_entry *file, const char *query,
             continue;
         size_t best = kind == PHRASE ? rank_phrase(&hit, term) : rank_prefix(&hit, term);
         if (!best)
-            return (struct fs_match){0};
+            return fs_match{};
         hit.score += best;
     }
     if (!hit.score && (filter->length || filter->scope != END || filter->type != END))
@@ -338,25 +338,24 @@ static struct fs_match rank_file(const struct fs_entry *file, const char *query,
     return hit;
 }
 
-size_t fs_search_in(const char *directory, const char *query, struct fs_match *matches,
-                    size_t capacity, struct fs_hint *hint)
+size_t fs_search_in(const char *directory, const char *query, fs_match *matches,
+                    size_t capacity, fs_hint *hint)
 {
-    if (hint) *hint = (struct fs_hint){0};
+    if (hint) *hint = fs_hint{};
     if (!directory || *directory != '/' || !query || !matches || !capacity)
         return 0;
     /* Always resolve the stored path again. A moved folder's old slot may
      * now belong to another entry, and the shell's cwd is independent. */
-    const struct fs_entry *dir;
+    const fs_entry *dir;
     if (fs_open(directory, &dir) != FS_OK || !dir->directory)
         return 0;
-    struct filters filter = {
-        .directory = dir->path,
-        .length = dir->path[1] ? strlen(dir->path) : 0
+    filters filter = {
+        dir->path, dir->path[1] ? strlen(dir->path) : 0, END, END
     };
     struct word term;
     const char *cursor = query;
     enum token kind;
-    struct word single = {0};
+    struct word single = {};
     unsigned terms = 0;
     /* Start with every slot eligible. AND the masks to keep files that
      * may contain every term, then let rank_file check the actual text. */
@@ -384,7 +383,7 @@ size_t fs_search_in(const char *directory, const char *query, struct fs_match *m
     for (size_t id = 0; id < FS_MAX_ENTRIES; ++id) {
         if (!(candidates & (UINT64_C(1) << id)) || !documents[id])
             continue;
-        struct fs_match hit = rank_file(documents[id], query, &filter);
+        fs_match hit = rank_file(documents[id], query, &filter);
         if (!hit.score)
             continue;
         size_t pos = count;
@@ -406,13 +405,13 @@ size_t fs_search_in(const char *directory, const char *query, struct fs_match *m
     return count;
 }
 
-size_t fs_search_hint(const char *query, struct fs_match *matches, size_t capacity,
-                      struct fs_hint *hint)
+size_t fs_search_hint(const char *query, fs_match *matches, size_t capacity,
+                      fs_hint *hint)
 {
     return fs_search_in("/", query, matches, capacity, hint);
 }
 
-size_t fs_search(const char *query, struct fs_match *matches, size_t capacity)
+size_t fs_search(const char *query, fs_match *matches, size_t capacity)
 {
-    return fs_search_hint(query,matches,capacity,NULL);
+    return fs_search_hint(query,matches,capacity,nullptr);
 }

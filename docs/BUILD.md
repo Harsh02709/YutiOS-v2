@@ -17,8 +17,13 @@ Use make debug for a paused guest and in a second terminal use
 For optimization use `make MODE=release test`. make clean clears build outputs.
 Local tools and the pinned Limine checkout in .deps survive. All build rules
 run from the repository root. Use CROSS=x86_64-elf- for a dedicated toolchain.
-Native x86-64 GCC also works with the explicit freestanding flags and static
-linker script. No host C runtime, red zone, SIMD, or physical disk is used.
+The native build uses GCC and G++ from build-essential. A cross toolchain
+also needs both compilers. Apps, the desktop, graphics and the filesystem
+use freestanding C++17. The kernel core, memory manager, drivers and user
+ELFs remain C17. Shared headers use C linkage. The static kernel has no
+host runtime, exception handling, RTTI or startup constructor loop.
+Keep global objects constant-initialized. The kernel uses no red zone,
+SIMD or physical disk.
 The VM has one CPU, 256 MiB RAM, a CD-ROM and no network card.
 
 For opt-in virtual storage on Linux or WSL2 use `make run-home`.

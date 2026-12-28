@@ -3,7 +3,9 @@
 
 #include <stddef.h>
 #include <yuti/platform.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 /* Gregorian dates, years 1..9999 and months 1..12. */
 unsigned month_days(unsigned year, unsigned month);   /* 0 on invalid input */
 unsigned first_weekday(unsigned year, unsigned month); /* Monday = 0, invalid = 7 */
@@ -36,5 +38,6 @@ void timer_reset(struct timer *t, uint64_t limit);
 void timer_toggle(struct timer *t, uint64_t now);
 uint64_t timer_elapsed(const struct timer *t, uint64_t now);
 bool timer_poll(struct timer *t, uint64_t now);
+YUTI_END_DECLS
 
 #endif

@@ -1,11 +1,11 @@
-#include "apps/dialog.h"
+#include "apps/dialog.hpp"
 #include <yuti/clipboard.h>
 #include <yuti/home.h>
 #include <yuti/user.h>
 
-#define CELL 9
-#define LEADING 21
-#define REVISIONS 16
+static constexpr int CELL = 9;
+static constexpr int LEADING = 21;
+static constexpr int REVISIONS = 16;
 
 struct revision {
     char value[FS_TEXT_MAX + 1];
@@ -14,8 +14,8 @@ struct revision {
 
 /* A bounded ring stores document and selection together. Undoing never
  * rewinds the saved copy used to detect external edits. */
-static struct revision revisions[REVISIONS];
-static struct revision *doc = revisions;
+static revision revisions[REVISIONS];
+static revision *doc = revisions;
 static int current, undo_count, redo_count;
 static char saved[FS_TEXT_MAX + 1];
 static char path[FS_PATH_MAX + 1], query[FS_PATH_MAX + 1];
@@ -25,22 +25,22 @@ static enum { EDIT, SAVE_AS, OVERWRITE, DISCARD, DISCARD_NEW, CLOSE_NOTE, FIND, 
 static struct dialog dialog;
 static char needle[FS_PATH_MAX + 1], replace_hint[80];
 
-static bool dirty(void)
+static bool dirty()
 {
     return strcmp(saved, doc->value) != 0;
 }
 
-static int clamp(int value, int low, int high)
+static constexpr int clamp(int value, int low, int high)
 {
     return value < low ? low : value > high ? high : value;
 }
 
-static int start(void)
+static int start()
 {
     return doc->anchor < doc->caret ? doc->anchor : doc->caret;
 }
 
-static int end(void)
+static int end()
 {
     return doc->anchor > doc->caret ? doc->anchor : doc->caret;
 }
@@ -79,7 +79,7 @@ static void replace(int from, int to, const char *insert)
     if (from == to && !n)
         return;
     current = (current + 1) % REVISIONS;
-    struct revision *next = &revisions[current];
+    revision *next = &revisions[current];
     memcpy(next->value, doc->value, from);
     memcpy(next->value + from, insert, n);
     memcpy(next->value + from + n, doc->value + to, tail + 1);
@@ -92,7 +92,7 @@ static void replace(int from, int to, const char *insert)
 
 static bool load_clean(const char *name)
 {
-    const struct fs_entry *file = NULL;
+    const fs_entry *file = nullptr;
     if (name) {
         enum fs_status status = fs_open(name, &file);
         if (status != FS_OK || file->directory) {
@@ -126,7 +126,7 @@ bool notes_load(const char *name)
     return load_clean(name);
 }
 
-static void save_as(void)
+static void save_as()
 {
     mode = SAVE_AS;
     dialog_start(&dialog, *path ? path : "");
@@ -137,7 +137,7 @@ static void save(const char *name, bool confirmed)
     /* File entries are borrowed. Bind each prompt to the exact contents
      * at the time it opened, even if another app writes while it is up. */
     static char overwrite_text[FS_TEXT_MAX + 1];
-    const struct fs_entry *file;
+    const fs_entry *file;
     enum fs_status status = fs_open(name, &file);
     if (status == FS_OK && file->directory)
         status = FS_IS_DIR;
@@ -176,7 +176,7 @@ static void save(const char *name, bool confirmed)
         notify("Saved in RAM until reboot");
 }
 
-static void find_next(void)
+static void find_next()
 {
     if (!*query) {
         mode = FIND;
@@ -196,7 +196,7 @@ static void find_next(void)
 
 /* Count original, non-overlapping matches before reserving any undo slot.
  * The editor cannot change while the two-stage dialog is active. */
-static void choose_replacement(void)
+static void choose_replacement()
 {
     if (!*dialog.value) {
         dialog.error = "Enter the text to find";
@@ -216,7 +216,7 @@ static void choose_replacement(void)
     dialog_start(&dialog, "");
 }
 
-static void replace_all(void)
+static void replace_all()
 {
     static char result[FS_TEXT_MAX + 1];
     const char *s = doc->value, *hit;
@@ -254,7 +254,7 @@ static char counts[USER_OUTPUT], frequency[USER_OUTPUT];
 
 /* Use the live buffer so Ctrl+I can count unsaved edits. A selection
  * can end mid-string, so the byte count matters as much as the pointer. */
-static void statistics(void)
+static void statistics()
 {
     bool selection = start() != end();
     const char *text = doc->value + (selection ? start() : 0);
@@ -264,11 +264,11 @@ static void statistics(void)
     mode = STATS;
 }
 
-static void show_statistics(struct ui_event e)
+static void show_statistics(ui_event e)
 {
     int x = e.area.x + (e.area.w - 438) / 2;
     int y = e.area.y + (e.area.h - 242) / 2;
-    struct rect done = {x + 329, y + 193, 89, 32};
+    rect done = {x + 329, y + 193, 89, 32};
     if ((e.action == CLICK && inside(done, e.x, e.y)) ||
         (e.action == KEY && !e.repeat &&
          (e.key == KEY_ENTER || e.key == KEY_NUM_ENTER || e.key == KEY_ESC)))
@@ -276,11 +276,11 @@ static void show_statistics(struct ui_event e)
     if (e.action != DRAW)
         return;
     shade(e.area, 0, 98);
-    round_box((struct rect){x-1, y-1, 440, 244}, 11, BORDER);
-    round_box((struct rect){x, y, 438, 242}, 10, PANEL);
+    round_box(rect{x-1, y-1, 440, 244}, 11, BORDER);
+    round_box(rect{x, y, 438, 242}, 10, PANEL);
     text(x+20, y+16, BOLD, INK, start() == end() ? "Document statistics" : "Selection statistics");
     text(x+374, y+17, SMALL, DIM, "Ctrl+I");
-    round_box((struct rect){x+20, y+46, 398, 131}, 7, BG);
+    round_box(rect{x+20, y+46, 398, 131}, 7, BG);
     text(x+34, y+59, SMALL, accent, "Text");
     text(x+34, y+81, BODY, INK, counts);
     line(x+34, y+110, x+402, y+110, PANEL);
@@ -290,21 +290,22 @@ static void show_statistics(struct ui_event e)
     button(done, "Done", true);
 }
 
-static void modal(struct ui_event e)
+static void modal(ui_event e)
 {
     if (mode == STATS) {
         show_statistics(e);
         return;
     }
     static const struct { const char *title, *hint, *action; } choices[] = {
-        [SAVE_AS] = {"Save as", "Use a name in Home or an absolute path.", "Save"},
-        [OVERWRITE] = {"Overwrite existing file?", "This will replace the current file contents.", "Replace"},
-        [DISCARD] = {"Discard changes and open this note?", "Cancel to keep editing the current note.", "Discard"},
-        [DISCARD_NEW] = {"Discard changes and start fresh?", "Cancel to keep editing the current note.", "Discard"},
-        [CLOSE_NOTE] = {"Close without saving?", "Discard all unsaved changes to this note.", "Discard"},
-        [FIND] = {"Find text", "F3 finds the next match. Ctrl+H replaces all matches.", "Find"},
-        [MATCH] = {"Replace all", "Find exact text in this note. Matching is case sensitive.", "Next"},
-        [SUBSTITUTE] = {"Replace with", replace_hint, "Replace all"}
+        {}, // EDIT
+        {"Save as", "Use a name in Home or an absolute path.", "Save"}, // SAVE_AS
+        {"Overwrite existing file?", "This will replace the current file contents.", "Replace"}, // OVERWRITE
+        {"Discard changes and open this note?", "Cancel to keep editing the current note.", "Discard"}, // DISCARD
+        {"Discard changes and start fresh?", "Cancel to keep editing the current note.", "Discard"}, // DISCARD_NEW
+        {"Close without saving?", "Discard all unsaved changes to this note.", "Discard"}, // CLOSE_NOTE
+        {"Find text", "F3 finds the next match. Ctrl+H replaces all matches.", "Find"}, // FIND
+        {"Replace all", "Find exact text in this note. Matching is case sensitive.", "Next"}, // MATCH
+        {"Replace with", replace_hint, "Replace all"} // SUBSTITUTE
     };
     bool editing = mode == FIND || mode == SAVE_AS || mode == MATCH || mode == SUBSTITUTE;
     enum decision result = dialog_event(&dialog, e, editing,
@@ -334,10 +335,10 @@ static void modal(struct ui_event e)
         load_clean(dialog.value);
         break;
     case DISCARD_NEW:
-        load_clean(NULL);
+        load_clean(nullptr);
         break;
     case CLOSE_NOTE:
-        load_clean(NULL);
+        load_clean(nullptr);
         close_app(NOTES);
         break;
     case MATCH:
@@ -362,7 +363,7 @@ struct row { int begin, end, number; };
 static struct row rows[FS_TEXT_MAX + 1];
 static int total, caret_row, visible;
 
-static void layout(struct rect page)
+static void layout(rect page)
 {
     int columns = (page.w - 3) / CELL;
     if (columns < 1)
@@ -384,7 +385,7 @@ static void layout(struct rect page)
         if (doc->caret >= begin &&
             !(at_wrap && doc->caret == begin && total && rows[total - 1].end == begin))
             caret_row = total;
-        rows[total++] = (struct row){begin, pos, line_no};
+        rows[total++] = row{begin, pos, line_no};
         if (!doc->value[pos])
             break;
         if (doc->value[pos] == '\n') {
@@ -408,7 +409,7 @@ static void seek_row(int row, int col, bool extend)
 static void shortcut(enum key_code key, bool shift)
 {
     switch (key) {
-    case KEY_N: notes_load(NULL); break;
+    case KEY_N: notes_load(nullptr); break;
     case KEY_S:
         if (shift || !*path)
             save_as();
@@ -450,7 +451,7 @@ static void shortcut(enum key_code key, bool shift)
     }
 }
 
-static void keyboard(struct ui_event e)
+static void keyboard(ui_event e)
 {
     bool shift = (e.mods & MOD_SHIFT) != 0;
     if (e.mods & MOD_CTRL) {
@@ -489,13 +490,13 @@ static void keyboard(struct ui_event e)
     seek_row(row, col, shift);
 }
 
-static void toolbar(struct ui_event e)
+static void toolbar(ui_event e)
 {
     static const struct { const char *name; enum key_code key; bool shift; } buttons[] = {
         {"New", KEY_N, false}, {"Save", KEY_S, false}, {"Save as", KEY_S, true},
         {"Find", KEY_F, false}, {"Undo", KEY_Z, false}, {"Redo", KEY_Y, false}
     };
-    struct rect info = {e.area.x + e.area.w - 282, e.area.y + e.area.h - 30, 69, 26};
+    rect info = {e.area.x + e.area.w - 282, e.area.y + e.area.h - 30, 69, 26};
     if (e.action == DRAW)
         button(info, "Stats", false);
     else if (e.action == CLICK && inside(info, e.x, e.y)) {
@@ -506,7 +507,7 @@ static void toolbar(struct ui_event e)
     for (size_t i = 0; i < sizeof buttons / sizeof *buttons; ++i) {
         enum key_code key = buttons[i].key;
         bool enabled = (key != KEY_Y || redo_count) && (key != KEY_Z || undo_count);
-        struct rect r = {x, e.area.y + 10, i == 2 ? 82 : 63, 30};
+        rect r = {x, e.area.y + 10, i == 2 ? 82 : 63, 30};
         if (e.action == DRAW) {
             if (enabled)
                 button(r, buttons[i].name, i == 1 && dirty());
@@ -519,7 +520,7 @@ static void toolbar(struct ui_event e)
         x += r.w + 6;
     }
     if (e.area.w >= 610) {
-        struct rect r = {x, e.area.y + 10, 82, 30};
+        rect r = {x, e.area.y + 10, 82, 30};
         if (e.action == DRAW)
             button(r, "Replace", false);
         else if (e.action == CLICK && inside(r, e.x, e.y))
@@ -527,13 +528,13 @@ static void toolbar(struct ui_event e)
     }
 }
 
-static void draw(struct rect a, struct rect page)
+static void draw(rect a, rect page)
 {
     int bottom = a.y + a.h;
     line(a.x, a.y + 50, a.x + a.w - 1, a.y + 50, PANEL);
     line(a.x, bottom - 34, a.x + a.w - 1, bottom - 34, PANEL);
     line(page.x - 12, page.y, page.x - 12, bottom - 45, PANEL);
-    const struct fs_entry *file;
+    const fs_entry *file;
     const char *location = "RAM only";
     if (dirty())
         location = "Edited";
@@ -561,7 +562,7 @@ static void draw(struct rect a, struct rect page)
     if (total > visible) {
         int thumb = clamp(page.h * visible / total, 12, page.h);
         int y = page.y + (page.h - thumb) * first / (total - visible);
-        round_box((struct rect){a.x + a.w - 10, y, 4, thumb}, 2, BORDER);
+        round_box(rect{a.x + a.w - 10, y, 4, thumb}, 2, BORDER);
     }
     for (int i = first; i < total && i < first + visible; ++i) {
         struct row r = rows[i];
@@ -577,7 +578,7 @@ static void draw(struct rect a, struct rect page)
         if (end() > r.end && doc->value[r.end] == '\n')
             ++right;
         if (right > left && start() <= r.end)
-            fill((struct rect){page.x + left * CELL, y, (right - left) * CELL, LEADING}, BORDER);
+            fill(rect{page.x + left * CELL, y, (right - left) * CELL, LEADING}, BORDER);
         char run[129];
         for (int offset = r.begin; offset < r.end; offset += 128) {
             int n = clamp(r.end - offset, 0, 128);
@@ -586,11 +587,11 @@ static void draw(struct rect a, struct rect page)
             text(page.x + (offset - r.begin) * CELL, y + 3, MONO, INK, run);
         }
         if (caret_row == i)
-            fill((struct rect){page.x + (doc->caret - r.begin) * CELL, y + 1, 2, 18}, accent);
+            fill(rect{page.x + (doc->caret - r.begin) * CELL, y + 1, 2, 18}, accent);
     }
 }
 
-bool notes_ui(struct ui_event e)
+bool notes_ui(ui_event e)
 {
     if (e.action == CLOSE) {
         if (dirty()) {
@@ -598,15 +599,15 @@ bool notes_ui(struct ui_event e)
             dialog_start(&dialog, *path ? path : "Untitled");
             return false;
         }
-        load_clean(NULL);
+        load_clean(nullptr);
         return true;
     }
     if (mode != EDIT && e.action != DRAW) {
         modal(e);
         return true;
     }
-    struct rect a = e.area;
-    struct rect page = {a.x + 68, a.y + 62, a.w - 89, a.h - 107};
+    rect a = e.area;
+    rect page = {a.x + 68, a.y + 62, a.w - 89, a.h - 107};
     layout(page);
     if (e.action == DRAW) {
         draw(a, page);

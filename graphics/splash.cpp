@@ -14,19 +14,19 @@ static void band(int left, int right, int y, int shine, bool reverse) {
         if (d <= 1) c = 0xffefd4;
         else if (d >= span-2) c = 0x514943;
         else if (d > span*4/5) c = 0x736964;
-        fill((struct rect){x,y,1,1}, c);
+        fill(rect{x,y,1,1}, c);
     }
 }
 
-void splash(void) {
-    struct rect full = {0, 0, width, height};
+void splash() {
+    rect full = {0, 0, width, height};
     fill(full, 0);
     int cx = width/2, size = height/4;
     int top = (height-size)/2;
-    label((struct rect){0, height/6-18, width, 36}, LARGE, INK, "Yuti OS");
+    label(rect{0, height/6-18, width, 36}, LARGE, INK, "Yuti OS");
     int credit = height*5/6;
-    label((struct rect){0, credit-22, width, 22}, BODY, MUTED, "Created by " YUTI_CREATOR);
-    label((struct rect){0, credit+1, width, 20}, SMALL, DIM, YUTI_PROFILE);
+    label(rect{0, credit-22, width, 22}, BODY, MUTED, "Created by " YUTI_CREATOR);
+    label(rect{0, credit+1, width, 20}, SMALL, DIM, YUTI_PROFILE);
     for (int i = 0; i < size; ++i) {
         /* Normalize the scanline to thousandths of the logo height. */
         int t = 1000*i/size;
@@ -37,8 +37,8 @@ void splash(void) {
         band(cx-a, cx-b, top+i, shine, false);
         band(cx+b, cx+a, top+i, 68-shine, true);
         if (t > 90 && t < 940) {
-            fill((struct rect){cx-b, top+i, 1, 1}, 0xff9636);
-            fill((struct rect){cx+b-1, top+i, 1, 1}, 0xffc067);
+            fill(rect{cx-b, top+i, 1, 1}, 0xff9636);
+            fill(rect{cx+b-1, top+i, 1, 1}, 0xffc067);
         }
     }
     present(full);

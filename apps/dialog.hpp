@@ -1,6 +1,7 @@
 #ifndef YUTI_APP_DIALOG_H
 #define YUTI_APP_DIALOG_H
 
+#include <yuti/clip.hpp>
 #include <string.h>
 #include <yuti/fs.h>
 #include <yuti/graphics.h>
@@ -23,10 +24,10 @@ static void dialog_start(struct dialog *d, const char *initial)
     if (d->caret > FS_PATH_MAX)
         d->caret = FS_PATH_MAX;
     d->selected = d->caret != 0;
-    d->error = NULL;
+    d->error = nullptr;
 }
 
-static void dialog_key(struct dialog *d, struct ui_event e)
+static void dialog_key(struct dialog *d, ui_event e)
 {
     int n = (int)strlen(d->value);
     if (e.key == KEY_A && (e.mods & MOD_CTRL)) {
@@ -67,32 +68,33 @@ static void dialog_key(struct dialog *d, struct ui_event e)
         return;
     }
     d->selected = false;
-    d->error = NULL;
+    d->error = nullptr;
 }
 
-static enum decision dialog_event(struct dialog *d, struct ui_event e, bool editing,
+static enum decision dialog_event(struct dialog *d, ui_event e, bool editing,
                                   const char *title, const char *detail, const char *action)
 {
     int x = e.area.x + (e.area.w - 458) / 2;
     int y = e.area.y + (e.area.h - 174) / 2;
-    struct rect box = {x + 18, y + 45, 422, 34};
-    struct rect ok = {x + 339, y + 122, 101, 33};
-    struct rect cancel = {x + 244, y + 122, 86, 33};
+    rect box = {x + 18, y + 45, 422, 34};
+    rect ok = {x + 339, y + 122, 101, 33};
+    rect cancel = {x + 244, y + 122, 86, 33};
     int first = d->caret > 44 ? d->caret - 44 : 0;
     if (e.action == DRAW) {
         shade(e.area, 0, 98);
-        round_box((struct rect){x - 1, y - 1, 460, 176}, 11, BORDER);
-        round_box((struct rect){x, y, 458, 174}, 10, PANEL);
+        round_box(rect{x - 1, y - 1, 460, 176}, 11, BORDER);
+        round_box(rect{x, y, 458, 174}, 10, PANEL);
         text(x + 18, y + 16, BOLD, INK, title);
         round_box(box, 5, BG);
-        struct rect old = clip_to((struct rect){box.x + 9, box.y, box.w - 18, box.h});
-        int caret = box.x + 9 + (d->caret - first) * 9;
-        if (editing && d->selected)
-            fill((struct rect){box.x + 9, box.y + 6, caret - box.x - 9, 22}, BORDER);
-        text(box.x + 9, box.y + 9, MONO, INK, d->value + first);
-        if (editing)
-            fill((struct rect){caret, box.y + 7, 2, 20}, accent);
-        restore_clip(old);
+        {
+            const ScopedClip clip_scope(rect{box.x + 9, box.y, box.w - 18, box.h});
+            int caret = box.x + 9 + (d->caret - first) * 9;
+            if (editing && d->selected)
+                fill(rect{box.x + 9, box.y + 6, caret - box.x - 9, 22}, BORDER);
+            text(box.x + 9, box.y + 9, MONO, INK, d->value + first);
+            if (editing)
+                fill(rect{caret, box.y + 7, 2, 20}, accent);
+        }
         text(x + 18, y + 88, SMALL, d->error ? DANGER : MUTED, d->error ? d->error : detail);
         button(cancel, "Cancel", false);
         button(ok, action, true);

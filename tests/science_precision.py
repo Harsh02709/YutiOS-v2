@@ -99,6 +99,6 @@ def check(path):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, mp.workdps(50):
         library = Path(tmp) / "calculator.so"
-        subprocess.run(["cc", "-std=c17", "-O2", "-fPIC", "-shared", "-Iinclude",
-                        "apps/calculator/eval.c", "-o", str(library)], cwd=ROOT, check=True)
+        subprocess.run(["g++", "-std=c++17", "-O2", "-fPIC", "-shared", "-Iinclude",
+                        "apps/calculator/eval.cpp", "-o", str(library)], cwd=ROOT, check=True)
         check(library)

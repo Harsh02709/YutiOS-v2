@@ -1,4 +1,6 @@
+#include <yuti/clip.hpp>
 #include "shell.h"
+#include "events.hpp"
 #include "snap.h"
 #include "switcher.h"
 #include "activity.h"
@@ -10,17 +12,17 @@
 
 /* Each app has one window. The same handler receives input, paints its
  * client area on DRAW and may veto CLOSE to protect unsaved work. */
-const struct application apps[APP_COUNT] = {
-    [FILES] = {"Files", files_ui, 650, 404, 530, 368},
-    [TERMINAL] = {"Terminal", terminal_ui, 660, 360, 480, 245},
-    [SEARCH] = {"Search", search_ui, 650, 428, 510, 325},
-    [CALCULATOR] = {"Calculator", calculator_ui, 410, 440, 380, 410},
-    [NOTES] = {"Notes", notes_ui, 620, 400, 530, 340},
-    [SYSTEM] = {"System", system_ui, 560, 412, 510, 390},
-    [SETTINGS] = {"Settings", settings_ui, 504, 354, 460, 340},
-    [PAINT] = {"Paint", paint_ui, 650, 415, 530, 340}
+const application apps[APP_COUNT] = {
+    {"Files", files_ui, 650, 404, 530, 368}, // FILES
+    {"Terminal", terminal_ui, 660, 360, 480, 245}, // TERMINAL
+    {"Search", search_ui, 650, 428, 510, 325}, // SEARCH
+    {"Calculator", calculator_ui, 410, 440, 380, 410}, // CALCULATOR
+    {"Notes", notes_ui, 620, 400, 530, 340}, // NOTES
+    {"System", system_ui, 560, 412, 510, 390}, // SYSTEM
+    {"Settings", settings_ui, 504, 354, 460, 340}, // SETTINGS
+    {"Paint", paint_ui, 650, 415, 530, 340} // PAINT
 };
-struct window windows[APP_COUNT];
+window windows[APP_COUNT];
 int pointer_x, pointer_y, sensitivity = 1;
 bool pointer_down;
 /* Back to front, with the focused window last. Minimizing removes a
@@ -31,18 +33,18 @@ static enum app capture = APP_COUNT;
 static enum { CONTENT, MOVE, SIZE } operation;
 static int grab_x, grab_y;
 static bool can_hover, moved;
-static struct rect display;
+static rect display;
 
-static int clamp(int value, int low, int high) {
+static constexpr int clamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
-enum app focused(void) {
+enum app focused() {
     return visible ? order[visible-1] : APP_COUNT;
 }
 
-static struct rect area(enum app app) {
-    struct rect r = windows[app].frame;
+static rect area(enum app app) {
+    rect r = windows[app].frame;
     r.y += TITLE;
     r.h -= TITLE;
     return r;
@@ -61,14 +63,16 @@ static void unstack(enum app app) {
 void launch(enum app app) {
     if (app >= APP_COUNT) return;
     menu_open = clock_open = false;
-    struct window *win = &windows[app];
+    window *win = &windows[app];
     if (!win->open) {
         int w = clamp(apps[app].w, apps[app].min_w, width-24);
         int h = clamp(apps[app].h + TITLE, apps[app].min_h + TITLE, height-BAR-DOCK-8);
         int offset = (visible % 4) * 26;
-        *win = (struct window){.open = true, .frame = {
+        *win = {};
+        win->open = true;
+        win->frame = {
             clamp((width-w)/2 + offset, 4, width-w-4),
-            clamp((height+BAR-DOCK-h)/2 + offset, BAR+4, height-DOCK-h-4), w,h}};
+            clamp((height+BAR-DOCK-h)/2 + offset, BAR+4, height-DOCK-h-4), w,h};
     }
     unstack(app);
     order[visible++] = app;
@@ -88,7 +92,7 @@ void open_document(const char *path) {
 
 void close_app(enum app app) {
     if (app >= APP_COUNT || !windows[app].open) return;
-    if (!apps[app].event((struct ui_event){.action=CLOSE, .area=area(app)})) return;
+    if (!apps[app].event(make_event(CLOSE, area(app)))) return;
     unstack(app);
     windows[app].open = false;
     klog("DEBUG", "close %s", apps[app].name);
@@ -101,43 +105,43 @@ static void minimize(enum app app) {
 }
 
 static void maximize(enum app app) {
-    struct window *win = &windows[app];
+    window *win = &windows[app];
     if (win->maximized) win->frame = win->saved;
     else {
         win->saved = win->frame;
-        win->frame = (struct rect){4, BAR+4, width-8, height-BAR-DOCK-8};
+        win->frame = rect{4, BAR+4, width-8, height-BAR-DOCK-8};
     }
     win->maximized = !win->maximized;
     klog("DEBUG", "%s %s", win->maximized ? "maximize" : "restore", apps[app].name);
 }
 
-bool hovered(struct rect box) {
+bool hovered(rect box) {
     return can_hover && inside(box, pointer_x, pointer_y);
 }
 
-void button(struct rect b, const char *title, bool primary) {
+void button(rect b, const char *title, bool primary) {
     bool hot = hovered(b);
     round_box(b, 6, primary ? accent : hot ? BORDER : RAISED);
     if (hot && pointer_down) shade(b, 0, 55);
     label(b, BODY, primary ? BG : INK, title);
 }
 
-static struct rect control(struct rect r, int i) {
-    return (struct rect){r.x+r.w-38-34*i, r.y+4, 30, 30};
+static rect control(rect r, int i) {
+    return rect{r.x+r.w-38-34*i, r.y+4, 30, 30};
 }
 
-void draw_window(enum app app, struct rect dirty) {
-    struct window win = windows[app];
-    struct rect r = win.frame, body = area(app);
+void draw_window(enum app app, rect dirty) {
+    window win = windows[app];
+    rect r = win.frame, body = area(app);
     bool active = app == focused();
     can_hover = active && !menu_open && !clock_open && !switching();
-    round_box((struct rect){r.x-1,r.y-1,r.w+2,r.h+2}, 11, active ? 0x65584d : BORDER);
+    round_box(rect{r.x-1,r.y-1,r.w+2,r.h+2}, 11, active ? 0x65584d : BORDER);
     round_box(r, 10, PANEL);
     fill(body, BG);
     circle(r.x+19, r.y+19, 3, active ? accent : DIM);
     text(r.x+33, r.y+11, BOLD, active ? INK : MUTED, apps[app].name);
     for (int i = 0; i < 3; ++i) {
-        struct rect b = control(r,i);
+        rect b = control(r,i);
         if (hovered(b)) round_box(b, 6, i ? BORDER : 0x944539);
         int x = b.x+15, y = b.y+15;
         if (!i) {
@@ -146,39 +150,41 @@ void draw_window(enum app app, struct rect dirty) {
         } else if (i == 1) {
             uint32_t ground = hovered(b) ? BORDER : PANEL;
             if (win.maximized) {
-                fill((struct rect){x-3,y-6,10,10},INK);
-                fill((struct rect){x-2,y-5,8,8},ground);
-                fill((struct rect){x-6,y-3,10,10},INK);
-                fill((struct rect){x-5,y-2,8,8},ground);
+                fill(rect{x-3,y-6,10,10},INK);
+                fill(rect{x-2,y-5,8,8},ground);
+                fill(rect{x-6,y-3,10,10},INK);
+                fill(rect{x-5,y-2,8,8},ground);
             } else {
-                fill((struct rect){x-5,y-5,11,11},INK);
-                fill((struct rect){x-4,y-4,9,9},ground);
+                fill(rect{x-5,y-5,11,11},INK);
+                fill(rect{x-4,y-4,9,9},ground);
             }
         } else line(x-5,y+3,x+5,y+3,INK);
     }
-    struct rect client = intersection(body,dirty);
+    rect client = intersection(body,dirty);
     if (!client.w || !client.h) return;
-    struct rect old = clip_to(body);
-    apps[app].event((struct ui_event){.action=DRAW,.area=body,.x=pointer_x,.y=pointer_y});
-    restore_clip(old);
+    {
+        const ScopedClip clip_scope(body);
+        apps[app].event(make_event(DRAW, body, pointer_x, pointer_y));
+    }
     if (!win.maximized)
         for (int i = 4; i <= 10; i += 3)
             line(r.x+r.w-i,r.y+r.h-3,r.x+r.w-3,r.y+r.h-i,DIM);
 }
 
-static void repaint(struct rect dirty) {
-    struct rect old = clip_to(dirty);
-    compose(order,visible,dirty);
-    if (capture != APP_COUNT && operation == MOVE && moved) snap_preview(capture);
-    can_hover = true;
-    panels();
-    if (switching()) switch_draw(dirty);
-    cursor();
-    restore_clip(old);
+static void repaint(rect dirty) {
+    {
+        const ScopedClip clip_scope(dirty);
+        compose(order,visible,dirty);
+        if (capture != APP_COUNT && operation == MOVE && moved) snap_preview(capture);
+        can_hover = true;
+        panels();
+        if (switching()) switch_draw(dirty);
+        cursor();
+    }
     present(dirty);
 }
 
-static void key(struct input_event k) {
+static void key(input_event k) {
     enum app app = focused();
     /* A make code belongs to the surface which received the initial
      * press. Opening a document must not send typematic Enter to Notes.
@@ -203,7 +209,7 @@ static void key(struct input_event k) {
             return;
         }
         clock_open = false;
-        if (k.ascii >= '1' && k.ascii < '1'+APP_COUNT) launch(k.ascii-'1');
+        if (k.ascii >= '1' && k.ascii < '1'+APP_COUNT) launch(static_cast<enum app>(k.ascii-'1'));
         else if (k.key == KEY_TAB) switch_begin(order,visible,(k.mods & MOD_SHIFT) != 0);
         else if (app != APP_COUNT && k.key == KEY_F4) close_app(app);
         else if (app != APP_COUNT && k.key == KEY_M) minimize(app);
@@ -217,38 +223,41 @@ static void key(struct input_event k) {
     }
     if (menu_open) {
         if (k.key == KEY_ESC) menu_open = false;
-        else if (k.ascii >= '1' && k.ascii < '1'+APP_COUNT) launch(k.ascii-'1');
+        else if (k.ascii >= '1' && k.ascii < '1'+APP_COUNT) launch(static_cast<enum app>(k.ascii-'1'));
         return;
     }
     if ((k.mods & MOD_CTRL) && k.key == KEY_SPACE) launch(SEARCH);
     else if ((k.mods & MOD_CTRL) && (k.mods & MOD_ALT) == 0 && k.key == KEY_T) launch(TERMINAL);
     else if (clock_open) {
         if (!k.repeat || k.key == KEY_LEFT || k.key == KEY_RIGHT || k.key == KEY_UP ||
-            k.key == KEY_DOWN || k.key == KEY_PAGE_UP || k.key == KEY_PAGE_DOWN)
-            clock_panel((struct ui_event){.action=KEY,.key=k.key,.mods=k.mods,.repeat=k.repeat});
+            k.key == KEY_DOWN || k.key == KEY_PAGE_UP || k.key == KEY_PAGE_DOWN) {
+            k.ascii = 0;
+            clock_panel(key_event(k));
+        }
     } else if (app != APP_COUNT)
-        apps[app].event((struct ui_event){.action=KEY,.area=area(app),
-                                         .key=k.key,.mods=k.mods,.ascii=k.ascii,.repeat=k.repeat});
+        apps[app].event(key_event(k, area(app)));
 }
 
-static enum app under_pointer(void) {
+static enum app under_pointer() {
     for (int i = visible-1; i >= 0; --i)
         if (inside(windows[order[i]].frame,pointer_x,pointer_y)) return order[i];
     return APP_COUNT;
 }
 
-static void pointer_event(enum app app, enum action action, struct input_event mouse) {
-    apps[app].event((struct ui_event){.action=action,.area=area(app),.mods=mouse.mods,
-        .wheel=mouse.wheel,.x=pointer_x,.y=pointer_y});
+static void pointer_event(enum app app, enum action action, input_event mouse) {
+    auto event = make_event(action, area(app), pointer_x, pointer_y);
+    event.mods = mouse.mods;
+    event.wheel = mouse.wheel;
+    apps[app].event(event);
 }
 
-static void click(struct input_event mouse) {
+static void click(input_event mouse) {
     if (panel_click()) return;
     enum app app = under_pointer();
     if (app == APP_COUNT) return;
     if (app != focused()) launch(app);
-    struct window win = windows[app];
-    struct rect r = win.frame;
+    window win = windows[app];
+    rect r = win.frame;
     int x = pointer_x, y = pointer_y;
     if (inside(control(r,0),x,y)) { close_app(app); return; }
     if (inside(control(r,1),x,y)) { maximize(app); return; }
@@ -270,7 +279,7 @@ static void click(struct input_event mouse) {
     }
 }
 
-static void mouse_event(struct input_event e) {
+static void mouse_event(input_event e) {
     bool was_down = pointer_down;
     pointer_down = (e.buttons & MOUSE_LEFT) != 0;
     pointer_x = clamp(pointer_x + e.dx*sensitivity, 0, width-1);
@@ -282,7 +291,7 @@ static void mouse_event(struct input_event e) {
     if (pointer_down && !was_down) click(e);
     else if (capture != APP_COUNT) {
         enum app app = capture;
-        struct rect *r = &windows[app].frame;
+        rect *r = &windows[app].frame;
         if (!pointer_down) {
             capture = APP_COUNT;
             if (operation == MOVE && moved) snap_drop(app);
@@ -307,8 +316,8 @@ static void mouse_event(struct input_event e) {
 /* Start here to follow a keystroke. Drain queued input into the app
  * handlers, then repaint once the batch has settled. Save the old
  * pointer position so a partial repaint can erase the old cursor. */
-_Noreturn void desktop(void) {
-    display = (struct rect){0,0,width,height};
+[[noreturn]] void desktop() {
+    display = rect{0,0,width,height};
     pointer_x = width/2;
     pointer_y = height/2;
     clipboard_clear();
@@ -323,7 +332,7 @@ _Noreturn void desktop(void) {
     activity_sample(ticks());
     uint64_t second = ticks()/TICKS_PER_SECOND, tenth = 0;
     for (;;) {
-        struct input_event e;
+        input_event e;
         int x = pointer_x, y = pointer_y;
         worker_yield();
         bool full = clock_expired();
@@ -357,28 +366,28 @@ _Noreturn void desktop(void) {
             /* Hover animation changes pixels in the dock only. The hit
              * rectangles, tooltip and window positions remain stationary. */
             if (dock_changed)
-                repaint((struct rect){width/2-APP_COUNT*28,height-DOCK,APP_COUNT*56,DOCK});
+                repaint(rect{width/2-APP_COUNT*28,height-DOCK,APP_COUNT*56,DOCK});
             if (refresh) {
-                repaint((struct rect){0,0,width,BAR});
+                repaint(rect{0,0,width,BAR});
                 if (live_stats) repaint(area(SYSTEM));
             }
             if (motion) {
                 /* Hover highlights belong to the focused client and its
                  * title controls. A cursor-sized clip alone can leave rows lit. */
                 if (visible) {
-                    struct rect r = windows[focused()].frame;
+                    rect r = windows[focused()].frame;
                     if (inside(r,x,y) || inside(r,pointer_x,pointer_y)) repaint(r);
                 }
-                repaint((struct rect){x,y,28,42});
-                repaint((struct rect){pointer_x,pointer_y,28,42});
+                repaint(rect{x,y,28,42});
+                repaint(rect{pointer_x,pointer_y,28,42});
             }
         }
         /* Only the stopwatch digits need sub-second redraws. */
         if (clock_animating() && tick/(TICKS_PER_SECOND/10) != tenth) {
             tenth = tick/(TICKS_PER_SECOND/10);
             if (!full) {
-                struct rect b = clock_area();
-                repaint((struct rect){b.x+16,b.y+167,b.w-32,37});
+                rect b = clock_area();
+                repaint(rect{b.x+16,b.y+167,b.w-32,37});
             }
         }
         platform_idle();

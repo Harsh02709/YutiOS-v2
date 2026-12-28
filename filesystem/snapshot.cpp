@@ -7,12 +7,12 @@
  * Wire fields: parent u8, kind u8, name length u8, text length LE16.
  * No RAM pointers, slot numbers or structure padding reach the disk. */
 enum { FILE_KIND = 1, DIR_KIND = 2, HEADER_BYTES = 5 };
-_Static_assert(FS_MAX_ENTRIES <= UINT8_MAX && FS_NAME_MAX <= UINT8_MAX &&
+static_assert(FS_MAX_ENTRIES <= UINT8_MAX && FS_NAME_MAX <= UINT8_MAX &&
                FS_TEXT_MAX <= UINT16_MAX, "snapshot fields too small");
 
 size_t snapshot_encode(uint8_t *out)
 {
-    const struct fs_entry *queue[FS_MAX_ENTRIES];
+    const fs_entry *queue[FS_MAX_ENTRIES];
     if (!out || fs_open(FS_HOME, &queue[0]) != FS_OK)
         return 0;
 
@@ -22,7 +22,7 @@ size_t snapshot_encode(uint8_t *out)
     uint8_t *p = out + 1;
     for (size_t parent = 0; parent < count; ++parent) {
         size_t cursor = 0;
-        const struct fs_entry *e;
+        const fs_entry *e;
         while ((e = fs_next(queue[parent], &cursor))) {
             size_t n = strlen(e->name);
             if (count >= FS_MAX_ENTRIES || n > FS_NAME_MAX || e->size > FS_TEXT_MAX)
@@ -47,7 +47,7 @@ size_t snapshot_encode(uint8_t *out)
 
 struct record {
     const uint8_t *name;
-    const char *text; /* NULL for directories */
+    const char *text; /* nullptr for directories */
     size_t path_len;
     uint8_t parent, name_len;
 };
@@ -65,13 +65,13 @@ static bool valid_name(const uint8_t *name, size_t n)
 
 /* Verify all records before issuing any filesystem mutations. Keep views
  * into the immutable input, rather than copying a second volume to RAM. */
-static bool parse(const uint8_t *p, size_t len, struct record *records)
+static bool parse(const uint8_t *p, size_t len, record *records)
 {
     const uint8_t *end = p + len;
     size_t count = *p++;
     if (count >= FS_MAX_ENTRIES || count > FS_MAX_ENTRIES - fs_count())
         return false;
-    records[0] = (struct record){.path_len = sizeof FS_HOME - 1};
+    records[0] = record{nullptr, nullptr, sizeof FS_HOME - 1, 0, 0};
     for (size_t i = 1; i <= count; ++i) {
         if ((size_t)(end - p) < HEADER_BYTES)
             return false;
@@ -90,8 +90,7 @@ static bool parse(const uint8_t *p, size_t len, struct record *records)
                 memcmp(records[j].name, p, n) == 0)
                 return false;
 
-        records[i] = (struct record){.name = p, .parent = parent, .name_len = n,
-                                     .path_len = path_len};
+        records[i] = record{p, nullptr, path_len, parent, n};
         p += n;
         if (kind == DIR_KIND) {
             if (size != 0)
@@ -111,12 +110,12 @@ static bool parse(const uint8_t *p, size_t len, struct record *records)
 
 /* Every link points to a lower index, so reconstruction is bounded and
  * never needs recursion or a full path buffer per record. */
-static void build_path(char *path, const struct record *records, size_t i)
+static void build_path(char *path, const record *records, size_t i)
 {
     memcpy(path, FS_HOME, sizeof FS_HOME - 1);
     path[records[i].path_len] = '\0';
     while (i) {
-        const struct record *r = &records[i];
+        const record *r = &records[i];
         i = r->parent;
         size_t pos = records[i].path_len;
         path[pos] = '/';
@@ -126,9 +125,9 @@ static void build_path(char *path, const struct record *records, size_t i)
 
 bool snapshot_restore(const uint8_t *data, size_t len)
 {
-    const struct fs_entry *home;
+    const fs_entry *home;
     size_t cursor = 0;
-    struct record records[FS_MAX_ENTRIES];
+    record records[FS_MAX_ENTRIES];
     if (!data || !len || len > SNAPSHOT_MAX ||
         fs_open(FS_HOME, &home) != FS_OK || fs_next(home, &cursor) ||
         !parse(data, len, records))

@@ -3,7 +3,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 #define WORKER_LIMIT 8
 struct worker_info {
     unsigned id;
@@ -29,4 +31,6 @@ bool worker_notify(unsigned id, uint32_t flags);
  * matching bits only. A pending signal wins over timeout (zero return). */
 uint32_t worker_wait_until(uint32_t mask, uint64_t deadline);
 size_t worker_list(struct worker_info out[WORKER_LIMIT]);
+YUTI_END_DECLS
+
 #endif

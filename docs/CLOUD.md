@@ -13,7 +13,7 @@ make test
 The first command is needed on a fresh machine without the build tools, or
 to refresh them. It requires the image's Python 3.13, curl, sqv, Debian
 archive keyring, dpkg-deb and access to deb.debian.org over HTTPS. The
-build also uses the host GCC, binutils, Make, Git and Pillow. `make setup` needs
+build also uses the host GCC, G++, binutils, Make, Git and Pillow. `make setup` needs
 access to the pinned Limine distribution on github.com on first use.
 
 The helper verifies Debian's signed trixie InRelease with sqv, checks the

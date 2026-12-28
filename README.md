@@ -1,6 +1,6 @@
 # Yuti OS
 
-Yuti OS is a small x86-64 operating system written in C17 and assembly.
+Yuti OS is a small x86-64 operating system written in C++17, C17 and assembly.
 It boots from a live ISO into a desktop with eight apps. The kernel handles
 interrupts, manages memory and draws each window in software.
 
@@ -50,9 +50,9 @@ Press **Alt+3**, search for `solstice` and press **Enter**. In Notes,
 
 ## Inside the kernel
 
-Limine loads the [kernel](kernel/main.c). The [window manager](desktop/windows.c)
-handles focus and input. Saving a note in the [RAM filesystem](filesystem/ramfs.c)
-updates the [search index](filesystem/search.c) immediately.
+Limine loads the [kernel](kernel/main.c). The [window manager](desktop/windows.cpp)
+handles focus and input. Saving a note in the [RAM filesystem](filesystem/ramfs.cpp)
+updates the [search index](filesystem/search.cpp) immediately.
 
 The desktop apps share kernel privileges. Five bundled [ELF programs](user/)
 run in ring 3 with private address spaces. The desktop waits while they

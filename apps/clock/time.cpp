@@ -4,7 +4,7 @@
 enum { MAX_YEAR = 9999 };
 
 const char *month_name(unsigned month) {
-    static const char *const names[] = {
+    static constexpr const char *names[] = {
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     };
@@ -38,13 +38,13 @@ bool shift_month(unsigned *year, unsigned *month, int delta) {
     return true;
 }
 
-bool valid_rtc(const struct rtc_time *rtc) {
+bool valid_rtc(const rtc_time *rtc) {
     return rtc && rtc->year >= 2000 && rtc->year <= 2099 &&
            rtc->day && rtc->day <= month_days(rtc->year, rtc->month) &&
            rtc->hour < 24 && rtc->minute < 60 && rtc->second < 60;
 }
 
-void format_time(char *out, size_t cap, const struct rtc_time *rtc, bool use_24, bool seconds) {
+void format_time(char *out, size_t cap, const rtc_time *rtc, bool use_24, bool seconds) {
     if (!valid_rtc(rtc)) {
         format(out, cap, "--:--");
         return;
@@ -57,11 +57,11 @@ void format_time(char *out, size_t cap, const struct rtc_time *rtc, bool use_24,
         format(out, cap, "%02u:%02u%s", hour, rtc->minute, suffix);
 }
 
-void timer_reset(struct timer *t, uint64_t limit) {
-    *t = (struct timer){.limit = limit};
+void timer_reset(timer *t, uint64_t limit) {
+    *t = timer{0, 0, limit, false};
 }
 
-uint64_t timer_elapsed(const struct timer *t, uint64_t now) {
+uint64_t timer_elapsed(const timer *t, uint64_t now) {
     if (!t->running) return t->elapsed;
     /* Unsigned subtraction permits a tick counter wrap during this interval.
      * Clamp before addition, even for the longest representable countdown. */
@@ -70,7 +70,7 @@ uint64_t timer_elapsed(const struct timer *t, uint64_t now) {
     return delta >= cap - t->elapsed ? cap : t->elapsed + delta;
 }
 
-void timer_toggle(struct timer *t, uint64_t now) {
+void timer_toggle(timer *t, uint64_t now) {
     if (t->running) {
         uint64_t elapsed = timer_elapsed(t, now);
         if (t->limit && elapsed == t->limit) return; /* leave expiry for timer_poll */
@@ -83,16 +83,16 @@ void timer_toggle(struct timer *t, uint64_t now) {
     }
 }
 
-bool timer_poll(struct timer *t, uint64_t now) {
+bool timer_poll(timer *t, uint64_t now) {
     if (!t->running || !t->limit || timer_elapsed(t, now) < t->limit) return false;
     t->elapsed = t->limit;
     t->running = false;
     return true;
 }
 
-bool alarm_set(struct wall_alarm *a, const struct rtc_time *now, unsigned minute_of_day) {
+bool alarm_set(wall_alarm *a, const rtc_time *now, unsigned minute_of_day) {
     if (!a || !valid_rtc(now) || minute_of_day >= 24 * 60) return false;
-    struct rtc_time t = *now;
+    rtc_time t = *now;
     if (minute_of_day <= now->hour * 60 + now->minute) {
         if (++t.day > month_days(t.year,t.month)) {
             t.day = 1;
@@ -102,20 +102,20 @@ bool alarm_set(struct wall_alarm *a, const struct rtc_time *now, unsigned minute
     t.hour = minute_of_day / 60;
     t.minute = minute_of_day % 60;
     t.second = 0;
-    *a = (struct wall_alarm){.target=t, .armed=true};
+    *a = wall_alarm{t, true};
     return true;
 }
 
 /* This key preserves calendar order. Gaps between months are harmless
  * because this comparison never measures an elapsed interval. */
-static unsigned minute_key(const struct rtc_time *t) {
+static unsigned minute_key(const rtc_time *t) {
     unsigned days = ((t->year - 2000) * 12 + t->month) * 32 + t->day;
     return (days * 24 + t->hour) * 60 + t->minute;
 }
 
 /* The clock worker can wake after the requested minute. Fire on the
  * first valid reading at or past the target, then disarm immediately. */
-bool alarm_poll(struct wall_alarm *a, const struct rtc_time *now) {
+bool alarm_poll(wall_alarm *a, const rtc_time *now) {
     if (!a || !a->armed || !valid_rtc(now) || minute_key(now) < minute_key(&a->target))
         return false;
     a->armed = false;

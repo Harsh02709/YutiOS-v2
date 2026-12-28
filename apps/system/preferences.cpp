@@ -6,7 +6,7 @@
 #define PROFILE FS_HOME "/Yuti.prefs"
 #define VERSION "Yuti preferences v"
 static char accepted[128]; /* last version this session loaded or saved */
-static const char *const colors[ACCENTS] = {"amber","coral","sage","lilac"};
+static constexpr const char *colors[ACCENTS] = {"amber","coral","sage","lilac"};
 
 static bool take(const char **p, const char *token) {
     size_t length = strlen(token);
@@ -21,7 +21,7 @@ static bool toggle(const char **p, bool *value) {
     return false;
 }
 
-static bool decode(const char *p, struct preferences *value) {
+static bool decode(const char *p, preferences *value) {
     bool legacy = take(&p,VERSION "1\n");
     if (!legacy && !take(&p,VERSION "2\n")) return false;
     if (!take(&p,"accent=")) return false;
@@ -43,23 +43,23 @@ static bool decode(const char *p, struct preferences *value) {
     return !*p;
 }
 
-const char *preferences_load(struct preferences *out) {
-    const struct fs_entry *entry;
+const char *preferences_load(preferences *out) {
+    const fs_entry *entry;
     enum fs_status status = fs_open(PROFILE,&entry);
     if (status != FS_OK) return fs_error(status);
-    struct preferences value = {0};
+    preferences value = {};
     if (entry->directory || entry->size >= sizeof accepted || !decode(entry->text,&value))
         return "Invalid Yuti.prefs. Settings unchanged.";
     *out = value;
     strcpy(accepted,entry->text);
-    return NULL;
+    return nullptr;
 }
 
-const char *preferences_save(const struct preferences *value) {
+const char *preferences_save(const preferences *value) {
     if (value->color >= ACCENTS || (unsigned)value->paper >= PAPER_COUNT ||
         (value->speed != 1 && value->speed != 2))
         return "Invalid preferences";
-    const struct fs_entry *entry;
+    const fs_entry *entry;
     enum fs_status status = fs_open(PROFILE,&entry);
     if (status == FS_OK) {
         if (entry->directory || !*accepted || strcmp(entry->text,accepted))
@@ -76,9 +76,9 @@ const char *preferences_save(const struct preferences *value) {
         value->paper == FROST ? "paper=frost\n" :
         value->paper == MIDNIGHT ? "paper=midnight\n" : "");
     if (n >= sizeof next) return "Preferences too long";
-    if (status == FS_OK && !strcmp(next,accepted)) return NULL;
+    if (status == FS_OK && !strcmp(next,accepted)) return nullptr;
     status = fs_write(PROFILE,next);
     if (status != FS_OK) return fs_error(status);
     strcpy(accepted,next);
-    return NULL;
+    return nullptr;
 }

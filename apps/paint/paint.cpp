@@ -1,9 +1,10 @@
-#include "apps/dialog.h"
+#include <yuti/clip.hpp>
+#include "apps/dialog.hpp"
 #include <yuti/home.h>
 #include <yuti/xpm.h>
 
 enum { W = XPM_WIDTH, H = XPM_HEIGHT, COLORS = XPM_COLORS, HISTORY = 16 };
-static struct xpm_image history[HISTORY], pending, saved;
+static xpm_image history[HISTORY], pending, saved;
 static int current, back, forward;
 static char path[FS_PATH_MAX + 1];
 static char file[FS_TEXT_MAX + 1];
@@ -13,12 +14,12 @@ static bool drawing;
 static enum { CANVAS, VIEW, OPEN, SAVE_AS, REPLACE, DISCARD, QUIT } mode;
 static struct dialog modal;
 
-static bool dirty(void) {
+static bool dirty() {
     return memcmp(&history[current], &saved, sizeof saved) != 0;
 }
 
 /* One undo step per gesture. Keep previews separate until release. */
-static void finish(void) {
+static void finish() {
     if (!drawing) return;
     drawing = false;
     if (!memcmp(&history[current], &pending, sizeof pending)) return;
@@ -28,21 +29,21 @@ static void finish(void) {
     forward = 0;
 }
 
-static void undo(void) {
+static void undo() {
     if (!back) return;
     --back;
     ++forward;
     current = (current + HISTORY-1) % HISTORY;
 }
 
-static void redo(void) {
+static void redo() {
     if (!forward) return;
     --forward;
     ++back;
     current = (current + 1) % HISTORY;
 }
 
-static void clear_canvas(void) {
+static void clear_canvas() {
     memset(&pending, 0, sizeof pending);
     drawing = true;
     finish();
@@ -114,12 +115,12 @@ static void bucket(int start) {
 /* A foreign XPM or a plain note with the same first line belongs in Notes.
  * Probing must leave in-progress strokes and unsaved canvases alone. */
 bool paint_recognizes(const char *name) {
-    const struct fs_entry *entry;
+    const fs_entry *entry;
     return name && fs_open(name, &entry) == FS_OK && entry->drawing;
 }
 
-static bool read_image(const char *name, bool confirmed, const struct xpm_image *expected) {
-    const struct fs_entry *entry;
+static bool read_image(const char *name, bool confirmed, const xpm_image *expected) {
+    const fs_entry *entry;
     enum fs_status status = fs_open(name, &entry);
     if (status != FS_OK || entry->directory) {
         notify(fs_error(status == FS_OK ? FS_IS_DIR : status));
@@ -151,10 +152,10 @@ static bool read_image(const char *name, bool confirmed, const struct xpm_image 
 bool paint_load(const char *name) {
     finish();
     mode = CANVAS;
-    return read_image(name, false, NULL);
+    return read_image(name, false, nullptr);
 }
 
-static void save_as(void) {
+static void save_as() {
     mode = SAVE_AS;
     dialog_start(&modal, *path ? path : "sketch.xpm");
 }
@@ -163,7 +164,7 @@ static void save(const char *name, bool confirmed) {
     /* Another app can edit the target while Replace is on screen.
      * Compare against the exact bytes present when we asked. */
     static char replace_text[FS_TEXT_MAX + 1];
-    const struct fs_entry *entry;
+    const fs_entry *entry;
     enum fs_status status = fs_open(name, &entry);
     if (status == FS_OK && entry->directory) status = FS_IS_DIR;
     if (status == FS_OK && entry->read_only) status = FS_READ_ONLY;
@@ -202,13 +203,15 @@ static void save(const char *name, bool confirmed) {
            "Saved in RAM. Save Home in Settings for the next boot." : "Drawing saved in RAM");
 }
 
-static void dialog(struct ui_event e) {
+static void dialog(ui_event e) {
     static const struct { const char *title, *detail, *action; } prompts[] = {
-        [OPEN] = {"Open drawing", "Enter an XPM name in Home or an absolute path.", "Open"},
-        [SAVE_AS] = {"Save drawing", "Save in Home or enter a path. Adds .xpm to the name.", "Save"},
-        [REPLACE] = {"Replace this file?", "Its current contents will be overwritten.", "Replace"},
-        [DISCARD] = {"Discard changes and open this drawing?", "Cancel to continue editing.", "Discard"},
-        [QUIT] = {"Close without saving?", "Cancel to keep your changes.", "Discard"}
+        {}, // CANVAS
+        {}, // VIEW
+        {"Open drawing", "Enter an XPM name in Home or an absolute path.", "Open"}, // OPEN
+        {"Save drawing", "Save in Home or enter a path. Adds .xpm to the name.", "Save"}, // SAVE_AS
+        {"Replace this file?", "Its current contents will be overwritten.", "Replace"}, // REPLACE
+        {"Discard changes and open this drawing?", "Cancel to continue editing.", "Discard"}, // DISCARD
+        {"Close without saving?", "Cancel to keep your changes.", "Discard"} // QUIT
     };
     enum decision result = dialog_event(&modal, e, mode == OPEN || mode == SAVE_AS,
                                          prompts[mode].title, prompts[mode].detail,
@@ -230,7 +233,7 @@ static void dialog(struct ui_event e) {
         /* Files and Search recognize a drawing by content. Honor the
          * exact path on Open even after a rename. Only a missing entry
          * can fall back to the convenient no-extension spelling. */
-        const struct fs_entry *exact;
+        const fs_entry *exact;
         if (mode == OPEN && fs_open(name, &exact) != FS_NOT_FOUND) {
             paint_load(name);
             return;
@@ -268,7 +271,7 @@ static void command(enum key_code key, bool shift) {
 
 static void enter_view(void);
 
-static void keyboard(struct ui_event e) {
+static void keyboard(ui_event e) {
     if (e.mods & MOD_CTRL) {
         command(e.key, e.mods & MOD_SHIFT);
         return;
@@ -288,19 +291,19 @@ static void keyboard(struct ui_event e) {
 /* Keep previews independent of the editing history. A preview owns its pixels
  * and canonical path so a change in another app cannot invalidate a borrow. */
 static struct {
-    struct xpm_image image;
+    xpm_image image;
     char name[FS_PATH_MAX+1];
     int zoom, x, y, start_x, start_y;
     bool dragging;
 } view;
 
-static void reset_view(void) {
+static void reset_view() {
     view.zoom = 1;
     view.x = view.y = 0;
     view.dragging = false;
 }
 
-static void enter_view(void) {
+static void enter_view() {
     view.name[0] = 0;
     reset_view();
     mode = VIEW;
@@ -322,12 +325,12 @@ static void browse(bool next) {
         memcpy(folder, from, n);
         folder[n] = 0;
     }
-    const struct fs_entry *dir;
+    const fs_entry *dir;
     if (fs_open(folder,&dir) != FS_OK || !dir->directory) {
         notify("Drawing folder unavailable");
         return;
     }
-    const struct fs_entry *item, *best = NULL, *wrap = NULL;
+    const fs_entry *item, *best = nullptr, *wrap = nullptr;
     size_t cursor = 0;
     int direction = next ? 1 : -1;
     while ((item = fs_next(dir,&cursor))) {
@@ -366,15 +369,15 @@ static int limit(int offset, int extent, int available) {
     return offset < min ? min : offset > max ? max : offset;
 }
 
-static void viewer(struct ui_event e) {
-    struct rect b = e.area;
-    struct rect panel = {b.x+14,b.y+53,b.w-28,b.h-106};
-    struct rect prev = {b.x+14,b.y+11,65,30}, next = {b.x+85,b.y+11,65,30};
-    struct rect minus = {b.x+b.w-150,b.y+11,33,30};
-    struct rect fit = {b.x+b.w-111,b.y+11,58,30};
-    struct rect plus = {b.x+b.w-47,b.y+11,33,30};
-    struct rect leave = {b.x+14,b.y+b.h-41,91,30};
-    struct rect edit = {b.x+b.w-105,leave.y,91,30};
+static void viewer(ui_event e) {
+    rect b = e.area;
+    rect panel = {b.x+14,b.y+53,b.w-28,b.h-106};
+    rect prev = {b.x+14,b.y+11,65,30}, next = {b.x+85,b.y+11,65,30};
+    rect minus = {b.x+b.w-150,b.y+11,33,30};
+    rect fit = {b.x+b.w-111,b.y+11,58,30};
+    rect plus = {b.x+b.w-47,b.y+11,33,30};
+    rect leave = {b.x+14,b.y+b.h-41,91,30};
+    rect edit = {b.x+b.w-105,leave.y,91,30};
     bool open = false;
     if (e.action == CLICK) {
         view.dragging = false;
@@ -414,16 +417,17 @@ static void viewer(struct ui_event e) {
         return;
     }
 
-    struct rect image = image_fit(panel,view.zoom);
+    rect image = image_fit(panel,view.zoom);
     view.x = limit(view.x,image.w,panel.w);
     view.y = limit(view.y,image.h,panel.h);
     if (e.action != DRAW) return;
 
     image.x += view.x;
     image.y += view.y;
-    struct rect old = clip_to(panel);
-    image_draw(image,*view.name ? &view.image : &history[current]);
-    restore_clip(old);
+    {
+        const ScopedClip clip_scope(panel);
+        image_draw(image,*view.name ? &view.image : &history[current]);
+    }
     button(prev,"Prev",false);
     button(next,"Next",false);
     if (view.zoom > 1) button(minus,"-",false);
@@ -433,9 +437,10 @@ static void viewer(struct ui_event e) {
     else label(plus,BODY,DIM,"+");
     bool edited = !*view.name && dirty();
     const char *base = filename(*view.name ? view.name : path);
-    old = clip_to((struct rect){b.x+164,b.y+11,b.w-328,30});
-    text(b.x+164,b.y+19,SMALL,edited ? accent : INK,base);
-    restore_clip(old);
+    {
+        const ScopedClip clip_scope(rect{b.x+164,b.y+11,b.w-328,30});
+        text(b.x+164,b.y+19,SMALL,edited ? accent : INK,base);
+    }
     button(leave,"Back",false);
     if (*view.name) button(edit,"Edit file",true);
     text(b.x+122,leave.y+8,SMALL,accent,"Image viewer");
@@ -445,16 +450,16 @@ static void viewer(struct ui_event e) {
     text(b.x+228,leave.y+8,SMALL,MUTED,hint);
 }
 
-static void toolbar(struct ui_event e) {
+static void toolbar(ui_event e) {
     static const struct { const char *title; enum key_code key; } actions[] = {
         {"Open", KEY_O}, {"Save", KEY_S}, {"Save as", KEY_S}, {"Undo", KEY_Z}, {"Redo", KEY_Y}
     };
-    static const char *const tools[] = {"Pencil", "Line", "Fill", "Erase", "Rectangle", "Clear"};
-    struct rect b = e.area;
+    static constexpr const char *tools[] = {"Pencil", "Line", "Fill", "Erase", "Rectangle", "Clear"};
+    rect b = e.area;
     bool changed = dirty() || drawing;
     int x = b.x + 14;
     for (int i = 0; i < 5; ++i) {
-        struct rect r = {x, b.y+11, i == 2 ? 82 : 60, 30};
+        rect r = {x, b.y+11, i == 2 ? 82 : 60, 30};
         bool enabled = (i != 3 || back) && (i != 4 || forward);
         if (e.action == DRAW) {
             if (enabled) button(r, actions[i].title, i == 1 && changed);
@@ -468,29 +473,30 @@ static void toolbar(struct ui_event e) {
     if (e.action == DRAW) {
         const char *base = filename(path);
         if (changed) circle(x+12,b.y+26,3,accent);
-        struct rect old = clip_to((struct rect){x+22,b.y,b.x+b.w-36-x,b.h});
-        text(x+22,b.y+19,SMALL,MUTED,base);
-        restore_clip(old);
+        {
+            const ScopedClip clip_scope(rect{x+22,b.y,b.x+b.w-36-x,b.h});
+            text(x+22,b.y+19,SMALL,MUTED,base);
+        }
         line(b.x,b.y+50,b.x+b.w-1,b.y+50,PANEL);
     }
     int step = b.h < 376 ? 28 : 34;
     for (int i = 0; i <= TOOL_COUNT; ++i) {
-        struct rect r = {b.x+14,b.y+56+step*i,84,step-5};
+        rect r = {b.x+14,b.y+56+step*i,84,step-5};
         if (e.action == DRAW) {
             bool active = (int)tool == i;
             if (active || hovered(r)) round_box(r,5,active ? RAISED : PANEL);
             label(r,BODY,active ? accent : INK,tools[i]);
         } else if (inside(r,e.x,e.y)) {
             if (i == TOOL_COUNT) clear_canvas();
-            else tool = i;
+            else tool = static_cast<decltype(tool)>(i);
             return;
         }
     }
     int y = b.y+b.h-70;
     if (e.action == DRAW)
-        label((struct rect){b.x+14,y-41,84,21},SMALL,MUTED,"Brush");
+        label(rect{b.x+14,y-41,84,21},SMALL,MUTED,"Brush");
     for (int i = 0; i < 3; ++i) {
-        struct rect r = {b.x+14+i*29,y-13,26,26};
+        rect r = {b.x+14+i*29,y-13,26,26};
         if (e.action == DRAW) {
             if (radius == i || hovered(r)) round_box(r,5,RAISED);
             circle(r.x+13,y,2+i*2,radius == i ? accent : INK);
@@ -498,14 +504,14 @@ static void toolbar(struct ui_event e) {
     }
     for (int i = 0; i < COLORS; ++i) {
         int cx = b.x+28+i*32, cy = b.y+b.h-26;
-        struct rect r = {cx-14,cy-14,29,29};
+        rect r = {cx-14,cy-14,29,29};
         if (e.action == DRAW) {
             if (ink == i || hovered(r)) circle(cx,cy,14,ink == i ? accent : DIM);
             circle(cx,cy,12,ink == i || hovered(r) ? BG : BORDER);
             circle(cx,cy,10,xpm_palette[i]);
         } else if (inside(r,e.x,e.y)) select_ink(i);
     }
-    struct rect view_button = {b.x+b.w-90,b.y+b.h-41,76,30};
+    rect view_button = {b.x+b.w-90,b.y+b.h-41,76,30};
     if (e.action == DRAW) {
         int y = b.y+b.h-32;
         if (b.w >= 646) text(b.x+375,y,SMALL,MUTED,"Ctrl+click to pick");
@@ -525,7 +531,7 @@ static int cell(int position, int extent, int count) {
     return position*count/extent;
 }
 
-bool paint_ui(struct ui_event e) {
+bool paint_ui(ui_event e) {
     if (e.action == CLICK || e.action == KEY || e.action == CLOSE) finish();
     if (e.action == CLOSE) {
         if (dirty()) {
@@ -544,8 +550,8 @@ bool paint_ui(struct ui_event e) {
         viewer(e);
         return true;
     }
-    struct rect b = e.area;
-    struct rect canvas = image_fit((struct rect){b.x+112,b.y+54,b.w-126,b.h-108},1);
+    rect b = e.area;
+    rect canvas = image_fit(rect{b.x+112,b.y+54,b.w-126,b.h-108},1);
     if (e.action == DRAW) {
         toolbar(e);
         image_draw(canvas,drawing ? &pending : &history[current]);

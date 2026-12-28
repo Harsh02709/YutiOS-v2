@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 #define PAGE_SIZE 4096u
 
 struct memory_region {
@@ -34,5 +36,6 @@ bool page_free(uint64_t base, size_t count);
 /* Uninitialized, 16-byte aligned. Zero-size and failed requests return NULL. */
 void *kmalloc(size_t bytes);
 bool kfree(void *ptr);  /* NULL is a no-op. Invalid or already free returns false. */
+YUTI_END_DECLS
 
 #endif

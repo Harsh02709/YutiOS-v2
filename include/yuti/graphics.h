@@ -1,7 +1,9 @@
 #ifndef YUTI_GRAPHICS_H
 #define YUTI_GRAPHICS_H
 #include <yuti/ui.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 struct limine_framebuffer;
 struct xpm_image;
 /* Scale a decoded Paint drawing into a positive area, keeping its aspect ratio. */
@@ -25,9 +27,11 @@ void wallpaper(struct rect dirty);
 void icon(enum app app, int x, int y, uint32_t color);
 void shade(struct rect area, uint32_t color, unsigned alpha);
 
-_Noreturn void desktop(void);
+YUTI_NORETURN void desktop(void);
 bool terminal_ui(struct ui_event e);
 bool search_ui(struct ui_event e);
 bool system_ui(struct ui_event e);
 bool settings_ui(struct ui_event e);
+YUTI_END_DECLS
+
 #endif

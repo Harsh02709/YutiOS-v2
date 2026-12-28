@@ -3,7 +3,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 /* The dedicated 2 MiB image uses sector numbers. Byte offsets in the
  * snapshot codec must be converted before reaching this interface. */
 #define IDE_SECTORS 4096u
@@ -17,5 +19,6 @@ enum ide_status ide_probe(void);
 bool ide_read(uint32_t lba, void *sector);
 bool ide_write(uint32_t lba, const void *sector);
 bool ide_flush(void);
+YUTI_END_DECLS
 
 #endif

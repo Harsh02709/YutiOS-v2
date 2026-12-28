@@ -7,41 +7,41 @@
 /* Stable slots keep working-directory IDs valid across a rename. Never
  * expose IDs to applications since deleted slots may be reused. */
 struct node {
-    struct fs_entry entry;
+    fs_entry entry;
     size_t parent;
     bool pinned;
     char data[FS_TEXT_MAX + 1];
 };
 
-static struct node nodes[FS_MAX_ENTRIES];
+static node nodes[FS_MAX_ENTRIES];
 static size_t cwd;
 static bool home_dirty;
-#define ROOT 0
+static constexpr int ROOT = 0;
 
 bool fs_in_home(const char *path)
 {
     return !strncmp(path, FS_HOME "/", sizeof FS_HOME) || !strcmp(path, FS_HOME);
 }
 
-bool fs_home_dirty(void) { return home_dirty; }
-void fs_home_mark_clean(void) { home_dirty = false; }
+bool fs_home_dirty() { return home_dirty; }
+void fs_home_mark_clean() { home_dirty = false; }
 
 const char *fs_error(enum fs_status status)
 {
-    static const char *const messages[] = {
-        [FS_OK] = "ok",
-        [FS_INVALID] = "invalid path or argument",
-        [FS_TOO_LONG] = "name or path too long",
-        [FS_NOT_FOUND] = "not found",
-        [FS_NO_PARENT] = "parent directory missing",
-        [FS_NOT_DIR] = "not a directory",
-        [FS_IS_DIR] = "is a directory",
-        [FS_EXISTS] = "destination already exists",
-        [FS_NOT_EMPTY] = "directory not empty",
-        [FS_READ_ONLY] = "read-only or protected path",
-        [FS_BUSY] = "working directory in use",
-        [FS_FULL] = "RAM filesystem full",
-        [FS_TOO_LARGE] = "file exceeds RAM file size limit"
+    static constexpr const char *messages[] = {
+        "ok", // FS_OK
+        "invalid path or argument", // FS_INVALID
+        "name or path too long", // FS_TOO_LONG
+        "not found", // FS_NOT_FOUND
+        "parent directory missing", // FS_NO_PARENT
+        "not a directory", // FS_NOT_DIR
+        "is a directory", // FS_IS_DIR
+        "destination already exists", // FS_EXISTS
+        "directory not empty", // FS_NOT_EMPTY
+        "read-only or protected path", // FS_READ_ONLY
+        "working directory in use", // FS_BUSY
+        "RAM filesystem full", // FS_FULL
+        "file exceeds RAM file size limit" // FS_TOO_LARGE
     };
     return (unsigned)status < sizeof messages / sizeof *messages
            ? messages[status] : "unknown file error";
@@ -68,7 +68,7 @@ struct location {
 /* Resolve each component, including intermediate directories before "..".
  * FS_NOT_FOUND is reserved for a valid, absent final component. In that
  * case parent and path describe the location a create operation can use. */
-static enum fs_status resolve(const char *path, bool creating_dir, struct location *out)
+static enum fs_status resolve(const char *path, bool creating_dir, location *out)
 {
     if (!path || !*path)
         return FS_INVALID;
@@ -120,14 +120,14 @@ static enum fs_status resolve(const char *path, bool creating_dir, struct locati
     return FS_OK;
 }
 
-const char *fs_cwd(void)
+const char *fs_cwd()
 {
     return nodes[cwd].entry.path;
 }
 
 enum fs_status fs_cd(const char *path)
 {
-    struct location loc;
+    location loc;
     enum fs_status status = resolve(path, false, &loc);
     if (status != FS_OK)
         return status;
@@ -137,26 +137,26 @@ enum fs_status fs_cd(const char *path)
     return FS_OK;
 }
 
-enum fs_status fs_open(const char *path, const struct fs_entry **entry)
+enum fs_status fs_open(const char *path, const fs_entry **entry)
 {
     if (!entry)
         return FS_INVALID;
-    struct location loc;
+    location loc;
     enum fs_status status = resolve(path, false, &loc);
-    *entry = status == FS_OK ? &nodes[loc.id].entry : NULL;
+    *entry = status == FS_OK ? &nodes[loc.id].entry : nullptr;
     return status;
 }
 
-const struct fs_entry *fs_next(const struct fs_entry *dir, size_t *cursor)
+const fs_entry *fs_next(const fs_entry *dir, size_t *cursor)
 {
     if (!dir || !dir->directory || !cursor)
-        return NULL;
+        return nullptr;
     while (*cursor < FS_MAX_ENTRIES) {
         size_t id = (*cursor)++;
         if (id != ROOT && active(id) && &nodes[nodes[id].parent].entry == dir)
             return &nodes[id].entry;
     }
-    return NULL;
+    return nullptr;
 }
 
 static const char *basename_of(const char *path)
@@ -168,19 +168,19 @@ static const char *basename_of(const char *path)
     return name;
 }
 
-static enum fs_status create(struct location *loc, bool directory)
+static enum fs_status create(location *loc, bool directory)
 {
     if (nodes[loc->parent].entry.read_only)
         return FS_READ_ONLY;
     for (size_t i = 1; i < FS_MAX_ENTRIES; ++i) {
         if (active(i))
             continue;
-        struct node *node = &nodes[i];
+        node *node = &nodes[i];
         node->parent = loc->parent;
         strcpy(node->entry.path, loc->path);
         node->entry.name = basename_of(node->entry.path);
         node->entry.directory = directory;
-        node->entry.text = directory ? NULL : node->data;
+        node->entry.text = directory ? nullptr : node->data;
         home_dirty |= fs_in_home(loc->path);
         loc->id = i;
         return FS_OK;
@@ -190,7 +190,7 @@ static enum fs_status create(struct location *loc, bool directory)
 
 enum fs_status fs_mkdir(const char *path)
 {
-    struct location loc;
+    location loc;
     enum fs_status status = resolve(path, true, &loc);
     if (status == FS_OK)
         return FS_EXISTS;
@@ -208,7 +208,7 @@ static enum fs_status write_text(const char *path, const char *text, enum write_
     size_t length = strlen(text);
     if (length > FS_TEXT_MAX)
         return FS_TOO_LARGE;
-    struct location loc;
+    location loc;
     enum fs_status status = resolve(path, false, &loc);
     bool existing = status == FS_OK;
     if (existing && mode == EXCLUSIVE)
@@ -217,7 +217,7 @@ static enum fs_status write_text(const char *path, const char *text, enum write_
         status = create(&loc, false);
     if (status != FS_OK)
         return status;
-    struct node *node = &nodes[loc.id];
+    node *node = &nodes[loc.id];
     if (node->entry.directory)
         return FS_IS_DIR;
     if (node->entry.read_only)
@@ -234,7 +234,7 @@ static enum fs_status write_text(const char *path, const char *text, enum write_
     index_remove(loc.id);
     memmove(node->data + offset, text, length + 1);
     node->entry.size = offset + length;
-    node->entry.drawing = xpm_decode(&node->entry, NULL);
+    node->entry.drawing = xpm_decode(&node->entry, nullptr);
     index_insert(loc.id, &node->entry);
     return FS_OK;
 }
@@ -256,7 +256,7 @@ enum fs_status fs_append(const char *path, const char *text)
 
 enum fs_status fs_copy(const char *from, const char *to)
 {
-    const struct fs_entry *file;
+    const fs_entry *file;
     enum fs_status status = fs_open(from, &file);
     if (status != FS_OK)
         return status;
@@ -267,7 +267,7 @@ enum fs_status fs_copy(const char *from, const char *to)
 
 enum fs_status fs_remove(const char *path)
 {
-    struct location loc;
+    location loc;
     enum fs_status status = resolve(path, false, &loc);
     if (status != FS_OK)
         return status;
@@ -293,11 +293,11 @@ static bool in_subtree(size_t id, size_t ancestor)
 
 enum fs_status fs_move(const char *from, const char *to)
 {
-    struct location src, dst;
+    location src, dst;
     enum fs_status status = resolve(from, false, &src);
     if (status != FS_OK)
         return status;
-    const struct node *root = &nodes[src.id];
+    const node *root = &nodes[src.id];
     if (root->pinned)
         return FS_READ_ONLY;
     status = resolve(to, root->entry.directory, &dst);
@@ -322,7 +322,7 @@ enum fs_status fs_move(const char *from, const char *to)
         if (!active(i) || !in_subtree(i, src.id))
             continue;
         index_remove(i);
-        struct fs_entry *entry = &nodes[i].entry;
+        fs_entry *entry = &nodes[i].entry;
         char *path = entry->path;
         memmove(path + new_len, path + old_len, strlen(path + old_len) + 1);
         memcpy(path, dst.path, new_len);
@@ -333,11 +333,11 @@ enum fs_status fs_move(const char *from, const char *to)
     return FS_OK;
 }
 
-struct home_usage fs_home_usage(void)
+struct home_usage fs_home_usage()
 {
-    struct home_usage usage = {0};
+    struct home_usage usage = {};
     for (size_t i = 0; i < FS_MAX_ENTRIES; ++i) {
-        const struct fs_entry *entry = &nodes[i].entry;
+        const fs_entry *entry = &nodes[i].entry;
         if (!active(i) || nodes[i].pinned || !fs_in_home(entry->path))
             continue;
         if (entry->directory)
@@ -349,7 +349,7 @@ struct home_usage fs_home_usage(void)
     return usage;
 }
 
-size_t fs_count(void)
+size_t fs_count()
 {
     size_t count = 0;
     for (size_t i = 0; i < FS_MAX_ENTRIES; ++i)
@@ -357,7 +357,7 @@ size_t fs_count(void)
     return count;
 }
 
-size_t fs_bytes(void)
+size_t fs_bytes()
 {
     size_t bytes = 0;
     for (size_t i = 0; i < FS_MAX_ENTRIES; ++i)
@@ -365,9 +365,9 @@ size_t fs_bytes(void)
     return bytes;
 }
 
-void fs_init(void)
+void fs_init()
 {
-    static const char *const dirs[] = {
+    static constexpr const char *dirs[] = {
         "/system", "/apps", "/docs", "/home", FS_HOME, "/temp"
     };
     static const struct { const char *path, *text; } docs[] = {

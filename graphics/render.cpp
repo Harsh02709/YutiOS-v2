@@ -1,3 +1,4 @@
+#include <yuti/clip.hpp>
 #include <limine.h>
 #include <string.h>
 #include <yuti/graphics.h>
@@ -7,9 +8,9 @@
 
 int width, height;
 uint32_t accent = 0xffb36b;
-static const struct limine_framebuffer *screen;
+static const limine_framebuffer *screen;
 static uint32_t *pixels, *paper;
-static struct rect clip;
+static rect clip;
 
 enum { CELL = 32, GLYPHS = 95 };
 struct glyph { uint8_t advance, coverage[CELL * CELL]; };
@@ -24,35 +25,35 @@ struct resources {
 extern const struct resources _binary_assets_bin_start;
 #define assets _binary_assets_bin_start
 
-static int min(int a, int b) { return a < b ? a : b; }
-static int max(int a, int b) { return a > b ? a : b; }
+static constexpr int min(int a, int b) { return a < b ? a : b; }
+static constexpr int max(int a, int b) { return a > b ? a : b; }
 
-bool inside(struct rect b, int x, int y) {
+bool inside(rect b, int x, int y) {
     return x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h;
 }
 
-struct rect intersection(struct rect a, struct rect b) {
+rect intersection(rect a, rect b) {
     int x = max(a.x, b.x), y = max(a.y, b.y);
-    return (struct rect){x, y, max(0, min(a.x+a.w, b.x+b.w)-x),
+    return rect{x, y, max(0, min(a.x+a.w, b.x+b.w)-x),
                                max(0, min(a.y+a.h, b.y+b.h)-y)};
 }
 
 /* Each nested clip can only shrink the drawable area. Save the return
  * value to unwind from a widget to its window and then to the desktop. */
-struct rect clip_to(struct rect box) {
-    struct rect previous = clip;
+rect clip_to(rect box) {
+    rect previous = clip;
     clip = intersection(clip, box);
     return previous;
 }
 
-void restore_clip(struct rect previous) { clip = previous; }
+void restore_clip(rect previous) { clip = previous; }
 
-static uint32_t *pixel_buffer(void) {
+static uint32_t *pixel_buffer() {
     size_t bytes = (size_t)width * height * sizeof(uint32_t);
-    return vm_alloc((bytes + PAGE_SIZE - 1) / PAGE_SIZE);
+    return static_cast<uint32_t *>(vm_alloc((bytes + PAGE_SIZE - 1) / PAGE_SIZE));
 }
 
-void display_init(const struct limine_framebuffer *fb) {
+void display_init(const limine_framebuffer *fb) {
     if (fb->width < 800 || fb->width > 4096 || fb->height < 600 || fb->height > 2160 ||
         !fb->address || fb->pitch < 4 * fb->width || fb->pitch % 4 ||
         fb->bpp != 32 || fb->memory_model != LIMINE_FRAMEBUFFER_RGB ||
@@ -62,7 +63,7 @@ void display_init(const struct limine_framebuffer *fb) {
     screen = fb;
     width = fb->width;
     height = fb->height;
-    clip = (struct rect){0, 0, width, height};
+    clip = rect{0, 0, width, height};
     pixels = pixel_buffer();
     if (!pixels) panic("backbuffer allocation failed");
 }
@@ -73,13 +74,13 @@ static void copy_row(uint32_t *dst, const uint32_t *src, size_t count) {
 
 static struct display_stats transfers;
 
-struct display_stats display_stats(void) { return transfers; }
+struct display_stats display_stats() { return transfers; }
 
 /* The backbuffer packs width pixels per row in 0xRRGGBB order. The
  * display can pad rows and arrange colors differently. Convert here
  * so every drawing primitive can use the same layout. */
-void present(struct rect dirty) {
-    struct rect b = intersection(clip, dirty);
+void present(rect dirty) {
+    rect b = intersection(clip, dirty);
     if (!b.w || !b.h) return;
     ++transfers.regions;
     transfers.pixels += (uint64_t)b.w * b.h;
@@ -100,7 +101,7 @@ void present(struct rect dirty) {
 
 static enum paper_style paper_style;
 
-enum paper_style current_wallpaper(void) { return paper_style; }
+enum paper_style current_wallpaper() { return paper_style; }
 
 static uint32_t blend(uint32_t a, uint32_t b, unsigned alpha);
 
@@ -118,7 +119,7 @@ static uint32_t tint(uint32_t c, enum paper_style style) {
 
 /* Center-crop with 16.16 bilinear sampling. Full-size rendering writes only
  * the wallpaper cache. A preview respects the current window's dirty clip. */
-static void render_paper(uint32_t *dest, struct rect box, struct rect bounds,
+static void render_paper(uint32_t *dest, rect box, rect bounds,
                          enum paper_style style) {
     int step = min((assets.w << 16) / box.w, (assets.h << 16) / box.h);
     int x0 = ((assets.w << 16) - box.w * step) / 2;
@@ -143,28 +144,28 @@ static void render_paper(uint32_t *dest, struct rect box, struct rect bounds,
     }
 }
 
-void wallpaper_preview(struct rect area, enum paper_style style) {
-    struct rect bounds = intersection(clip,area);
+void wallpaper_preview(rect area, enum paper_style style) {
+    rect bounds = intersection(clip,area);
     if (bounds.w && bounds.h && (unsigned)style < PAPER_COUNT)
         render_paper(pixels,area,bounds,style);
 }
 
 void select_wallpaper(enum paper_style style) {
     if ((unsigned)style >= PAPER_COUNT || style == paper_style) return;
-    struct rect full = {0,0,width,height};
+    rect full = {0,0,width,height};
     render_paper(paper,full,full,style);
     paper_style = style;
 }
 
-void prepare_wallpaper(void) {
+void prepare_wallpaper() {
     paper = pixel_buffer();
     if (!paper) panic("wallpaper allocation failed");
     paper_style = PAPER_COUNT;
     select_wallpaper(ECLIPSE);
 }
 
-void wallpaper(struct rect dirty) {
-    struct rect b = intersection(clip, dirty);
+void wallpaper(rect dirty) {
+    rect b = intersection(clip, dirty);
     if (!b.w) return;
     for (int y = b.y; y < b.y+b.h; ++y) {
         int start = y * width + b.x;
@@ -179,8 +180,8 @@ static uint32_t blend(uint32_t a, uint32_t b, unsigned alpha) {
     return (rb | g) >> 8;
 }
 
-void shade(struct rect area, uint32_t color, unsigned alpha) {
-    struct rect b = intersection(clip, area);
+void shade(rect area, uint32_t color, unsigned alpha) {
+    rect b = intersection(clip, area);
     for (int y = b.y; y < b.y+b.h; ++y)
         for (int x = b.x; x < b.x+b.w; ++x) {
             uint32_t *p = &pixels[y*width+x];
@@ -188,17 +189,17 @@ void shade(struct rect area, uint32_t color, unsigned alpha) {
         }
 }
 
-void fill(struct rect area, uint32_t rgb) {
-    struct rect b = intersection(clip, area);
+void fill(rect area, uint32_t rgb) {
+    rect b = intersection(clip, area);
     for (int y = b.y; y < b.y+b.h; ++y)
         for (int x = b.x; x < b.x+b.w; ++x)
             pixels[y*width+x] = rgb;
 }
 
-void round_box(struct rect b, int radius, uint32_t rgb) {
+void round_box(rect b, int radius, uint32_t rgb) {
     int r = min(radius, min(b.w, b.h)/2);
     if (r < 1) { fill(b, rgb); return; }
-    fill((struct rect){b.x, b.y+r, b.w, b.h-2*r}, rgb);
+    fill(rect{b.x, b.y+r, b.w, b.h-2*r}, rgb);
     int inset = r;
     for (int i = 0; i < r; i++) {
         int dy = 2*(r-i)-1;
@@ -207,13 +208,13 @@ void round_box(struct rect b, int radius, uint32_t rgb) {
             if (dx*dx + dy*dy > 4*r*r) break;
             inset--;
         }
-        fill((struct rect){b.x+inset, b.y+i, b.w-2*inset, 1}, rgb);
-        fill((struct rect){b.x+inset, b.y+b.h-1-i, b.w-2*inset, 1}, rgb);
+        fill(rect{b.x+inset, b.y+i, b.w-2*inset, 1}, rgb);
+        fill(rect{b.x+inset, b.y+b.h-1-i, b.w-2*inset, 1}, rgb);
     }
 }
 
 void circle(int x, int y, int r, uint32_t rgb) {
-    round_box((struct rect){x-r, y-r, 2*r+1, 2*r+1}, r, rgb);
+    round_box(rect{x-r, y-r, 2*r+1, 2*r+1}, r, rgb);
 }
 
 void line(int x, int y, int x2, int y2, uint32_t rgb) {
@@ -229,7 +230,7 @@ void line(int x, int y, int x2, int y2, uint32_t rgb) {
 }
 
 static void mask(const uint8_t *data, int x, int y, uint32_t color) {
-    struct rect b = intersection(clip, (struct rect){x,y,CELL,CELL});
+    rect b = intersection(clip, rect{x,y,CELL,CELL});
     for (int v = b.y; v < b.y+b.h; v++)
         for (int u = b.x; u < b.x+b.w; u++) {
             unsigned alpha = data[(v-y)*CELL+u-x];
@@ -262,9 +263,8 @@ void text(int x, int y, enum font font, uint32_t rgb, const char *s) {
     }
 }
 
-void label(struct rect b, enum font font, uint32_t rgb, const char *s) {
+void label(rect b, enum font font, uint32_t rgb, const char *s) {
     static const int heights[] = {13, 15, 15, 14, 24};
-    struct rect old = clip_to(b);
+    const ScopedClip clip_scope(b);
     text(b.x + (b.w-measure(font,s))/2, b.y + (b.h-heights[font])/2, font, rgb, s);
-    restore_clip(old);
 }

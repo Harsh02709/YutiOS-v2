@@ -1,3 +1,4 @@
+#include <yuti/clip.hpp>
 #include "desktop/shell.h"
 #include "desktop/activity.h"
 #include "preferences.h"
@@ -10,15 +11,15 @@
 
 static enum { OVERVIEW, APPLICATIONS, WORKERS, ACTIVITY } view;
 
-void open_tasks(void) {
+void open_tasks() {
     view = APPLICATIONS;
     launch(SYSTEM);
 }
 
 /* Kernel IDs and application slots are separate namespaces. This view
  * reads a scheduler snapshot and never dispatches any window actions. */
-static void workers_view(struct rect b) {
-    struct worker_info workers[WORKER_LIMIT];
+static void workers_view(rect b) {
+    worker_info workers[WORKER_LIMIT];
     size_t count = worker_list(workers);
     int x = b.x+26, right = b.x+b.w-26, y = b.y+98;
     text(x,b.y+22,LARGE,INK,"Kernel workers");
@@ -34,18 +35,19 @@ static void workers_view(struct rect b) {
         format(switches,sizeof switches,"%lu",workers[i].switches);
         int top = y+32+30*(int)i;
         text(x,top,SMALL,accent,id);
-        struct rect previous = clip_to((struct rect){x+94,top,102,22});
-        text(x+94,top,BODY,INK,workers[i].name);
-        restore_clip(previous);
+        {
+            const ScopedClip clip_scope(rect{x+94,top,102,22});
+            text(x+94,top,BODY,INK,workers[i].name);
+        }
         text(x+202,top,SMALL,MUTED,workers[i].state);
         text(right-measure(SMALL,switches),top,SMALL,INK,switches);
     }
 }
 
-bool system_ui(struct ui_event e) {
-    struct rect b = e.area;
-    struct rect toggle = {b.x+b.w-166,b.y+17,140,34};
-    struct rect workers = {toggle.x-118,toggle.y,110,34};
+bool system_ui(ui_event e) {
+    rect b = e.area;
+    rect toggle = {b.x+b.w-166,b.y+17,140,34};
+    rect workers = {toggle.x-118,toggle.y,110,34};
     if (e.action == CLOSE) {
         view = OVERVIEW;
         return true;
@@ -128,16 +130,16 @@ static int selected = PREF_NONE;
 static enum { PREFERENCES, STORAGE, WALLPAPER } page;
 static bool keyboard_focus;
 
-void open_storage(void) {
+void open_storage() {
     page = STORAGE;
     selected = PREF_STORAGE;
     keyboard_focus = false;
     launch(SETTINGS);
 }
 
-static void storage_view(struct ui_event e) {
-    struct rect b = e.area;
-    struct rect save = {b.x+b.w-178, b.y+b.h-63, 154, 38};
+static void storage_view(ui_event e) {
+    rect b = e.area;
+    rect save = {b.x+b.w-178, b.y+b.h-63, 154, 38};
     bool enabled = home_writable() && (fs_home_dirty() || !home_generation() ||
                                        home_state() == HOME_RECOVERED);
     if (enabled && ((e.action == CLICK && inside(save, e.x, e.y)) ||
@@ -148,14 +150,14 @@ static void storage_view(struct ui_event e) {
     if (e.action != DRAW) return;
     int x = b.x+24, y = b.y+66, w = b.w-48;
     text(x,b.y+22,LARGE,INK,"Home storage");
-    round_box((struct rect){x,y,w,86},10,PANEL);
+    round_box(rect{x,y,w,86},10,PANEL);
 
     // Disk outline and indicator reflect the current device state.
     bool error = !home_writable() && home_state() != HOME_RAM;
     uint32_t color = error ? DANGER : home_writable() ? accent : MUTED;
-    round_box((struct rect){x+19,y+28,39,30},5,color);
-    round_box((struct rect){x+21,y+30,35,26},3,PANEL);
-    fill((struct rect){x+20,y+42,37,2},color);
+    round_box(rect{x+19,y+28,39,30},5,color);
+    round_box(rect{x+21,y+30,35,26},3,PANEL);
+    fill(rect{x+20,y+42,37,2},color);
     circle(x+48,y+50,2,color);
     line(x+26,y+50,x+36,y+50,color);
     text(x+76,y+19,BOLD,INK,home_writable() ? "Home disk   /   2 MiB" :
@@ -201,7 +203,7 @@ static const uint32_t colors[ACCENTS] = {0xffb36b,0xf09d8b,0xadd5b6,0xc5b9ed};
 
 /* desktop() restores Home before applying a preset at startup. */
 void restore_preferences(bool startup) {
-    struct preferences value;
+    preferences value;
     const char *error = preferences_load(&value);
     if (error) {
         if (!startup) notify(error);
@@ -216,12 +218,12 @@ void restore_preferences(bool startup) {
     if (!startup) notify("Loaded Yuti.prefs from Home");
 }
 
-static void store_preferences(void) {
+static void store_preferences() {
     unsigned i = 0;
     while (i < ACCENTS && colors[i] != accent) ++i;
-    struct preferences value = {
-        .color = i, .large = big_pointer, .speed = (unsigned)sensitivity,
-        .clock24 = clock_24, .motion = dock_motion, .paper = current_wallpaper()
+    preferences value = {
+        i, static_cast<unsigned>(sensitivity), current_wallpaper(),
+        big_pointer, clock_24, dock_motion
     };
     const char *error = preferences_save(&value);
     if (error) notify(error);
@@ -229,7 +231,7 @@ static void store_preferences(void) {
                                   "Saved Yuti.prefs in RAM until restart.");
 }
 
-static bool navigate(struct ui_event e) {
+static bool navigate(ui_event e) {
     if (e.action != KEY || (e.mods & MOD_CTRL)) return false;
     bool back = e.key == KEY_UP || (e.key == KEY_TAB && (e.mods & MOD_SHIFT));
     if (e.key == KEY_ESC) {
@@ -249,11 +251,11 @@ static bool navigate(struct ui_event e) {
 }
 
 /* Clicks move the tab stop. Draw the outline only for keyboard users. */
-static bool control(struct ui_event e, int id, struct rect box, const char *title) {
+static bool control(ui_event e, int id, rect box, const char *title) {
     if (e.action == DRAW) {
         if (keyboard_focus && selected == id && focused() == SETTINGS) {
-            round_box((struct rect){box.x-3,box.y-3,box.w+6,box.h+6},9,accent);
-            round_box((struct rect){box.x-1,box.y-1,box.w+2,box.h+2},7,BG);
+            round_box(rect{box.x-3,box.y-3,box.w+6,box.h+6},9,accent);
+            round_box(rect{box.x-1,box.y-1,box.w+2,box.h+2},7,BG);
         }
         if (title) button(box,title,false);
     }
@@ -271,11 +273,11 @@ static bool control(struct ui_event e, int id, struct rect box, const char *titl
     return false;
 }
 
-static void wallpaper_view(struct ui_event e) {
-    static const char *const names[PAPER_COUNT] = {"Eclipse", "Frost", "Midnight"};
-    struct rect b = e.area;
-    struct rect back = {b.x+b.w-150,b.y+17,126,34};
-    struct rect save = {b.x+b.w-126,b.y+b.h-46,102,32};
+static void wallpaper_view(ui_event e) {
+    static constexpr const char *names[PAPER_COUNT] = {"Eclipse", "Frost", "Midnight"};
+    rect b = e.area;
+    rect back = {b.x+b.w-150,b.y+17,126,34};
+    rect save = {b.x+b.w-126,b.y+b.h-46,102,32};
     int active = current_wallpaper();
     if (e.action == KEY && !e.repeat) {
         if (e.mods & MOD_CTRL) {
@@ -285,10 +287,10 @@ static void wallpaper_view(struct ui_event e) {
             page = PREFERENCES;
             keyboard_focus = true;
         } else if (e.key == KEY_HOME || e.key == KEY_END) {
-            select_wallpaper(e.key == KEY_HOME ? ECLIPSE : PAPER_COUNT-1);
+            select_wallpaper(e.key == KEY_HOME ? ECLIPSE : static_cast<paper_style>(PAPER_COUNT-1));
         } else if (e.key == KEY_LEFT || e.key == KEY_RIGHT || e.key == KEY_TAB) {
             bool prev = e.key == KEY_LEFT || (e.key == KEY_TAB && (e.mods & MOD_SHIFT));
-            select_wallpaper((active + (prev ? -1 : 1) + PAPER_COUNT) % PAPER_COUNT);
+            select_wallpaper(static_cast<paper_style>((active + (prev ? -1 : 1) + PAPER_COUNT) % PAPER_COUNT));
         }
         return;
     }
@@ -315,13 +317,13 @@ static void wallpaper_view(struct ui_event e) {
         button(save,"Save preset",false);
     }
     for (int i=0; i<PAPER_COUNT; i++) {
-        struct rect card = {x+i*(w+12),y,w,h};
-        if (e.action == CLICK && inside(card,e.x,e.y)) select_wallpaper(i);
+        rect card = {x+i*(w+12),y,w,h};
+        if (e.action == CLICK && inside(card,e.x,e.y)) select_wallpaper(static_cast<paper_style>(i));
         if (e.action != DRAW) continue;
         if (active == i)
-            round_box((struct rect){card.x-2,y-2,w+4,h+4},10,accent);
+            round_box(rect{card.x-2,y-2,w+4,h+4},10,accent);
         round_box(card,8,hovered(card) ? RAISED : PANEL);
-        wallpaper_preview((struct rect){card.x+8,y+8,w-16,h-51},i);
+        wallpaper_preview(rect{card.x+8,y+8,w-16,h-51},static_cast<paper_style>(i));
         int bottom = y+h-22;
         circle(card.x+19,bottom,7,active == i ? accent : DIM);
         circle(card.x+19,bottom,6,PANEL);
@@ -330,7 +332,7 @@ static void wallpaper_view(struct ui_event e) {
     }
 }
 
-bool settings_ui(struct ui_event e) {
+bool settings_ui(ui_event e) {
     if (e.action == CLOSE) {
         page = PREFERENCES;
         keyboard_focus = false;
@@ -346,9 +348,9 @@ bool settings_ui(struct ui_event e) {
         keyboard_focus = false;
     }
     if (navigate(e)) return true;
-    struct rect b = e.area;
+    rect b = e.area;
     int tw = page == STORAGE ? 126 : 80;
-    struct rect toggle = {b.x+b.w-24-tw,b.y+17,tw,34};
+    rect toggle = {b.x+b.w-24-tw,b.y+17,tw,34};
     if (control(e,PREF_STORAGE,toggle,page == STORAGE ? "Preferences" : "Storage")) {
         page = page == STORAGE ? PREFERENCES : STORAGE;
         return true;
@@ -357,14 +359,14 @@ bool settings_ui(struct ui_event e) {
         storage_view(e);
         return true;
     }
-    struct rect about = {toggle.x-84,toggle.y,76,34};
-    struct rect paper = {about.x-102,toggle.y,94,34};
+    rect about = {toggle.x-84,toggle.y,76,34};
+    rect paper = {about.x-102,toggle.y,94,34};
     if (control(e,PREF_PAPER,paper,"Wallpaper")) {
         page = WALLPAPER;
         return true;
     }
-    struct rect save = {b.x+b.w-126,b.y+b.h-46,102,32};
-    struct rect load = {save.x-80,save.y,72,32};
+    rect save = {b.x+b.w-126,b.y+b.h-46,102,32};
+    rect load = {save.x-80,save.y,72,32};
     bool shortcut = e.action == KEY && (e.mods & MOD_CTRL) && !e.repeat;
     if (control(e,PREF_SAVE,save,"Save preset") || (shortcut && e.key == KEY_S)) {
         store_preferences();
@@ -395,8 +397,8 @@ bool settings_ui(struct ui_event e) {
         if (e.action == DRAW) text(b.x+24,y+9,BODY,INK,names[i]);
         if (i == PREF_ACCENT) {
             int x = b.x+b.w-164;
-            struct rect palette = {x-18,y-2,36+38*(ACCENTS-1),36};
-            if (control(e,PREF_ACCENT,palette,NULL) && e.action == KEY) {
+            rect palette = {x-18,y-2,36+38*(ACCENTS-1),36};
+            if (control(e,PREF_ACCENT,palette,nullptr) && e.action == KEY) {
                 int j = 0;
                 while (j < ACCENTS && colors[j] != accent) ++j;
                 accent = colors[(j + (e.key == KEY_LEFT ? -1 : 1) + ACCENTS) % ACCENTS];
@@ -411,12 +413,12 @@ bool settings_ui(struct ui_event e) {
                     }
                     circle(cx,y+16,13,BG);
                     circle(cx,y+16,11,colors[j]);
-                } else if (e.action == CLICK && inside((struct rect){cx-15,y,30,32},e.x,e.y))
+                } else if (e.action == CLICK && inside(rect{cx-15,y,30,32},e.x,e.y))
                     accent = colors[j];
             }
             continue;
         }
-        struct rect choose = {b.x+b.w-158,y,128,34};
+        rect choose = {b.x+b.w-158,y,128,34};
         if (control(e,i,choose,choices[i])) {
             if (i == PREF_POINTER) big_pointer = !big_pointer;
             if (i == PREF_SPEED) sensitivity = 3-sensitivity;

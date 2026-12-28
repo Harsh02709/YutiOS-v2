@@ -4,8 +4,8 @@
 
 /* Fixed-point values are symmetric around zero, so negation always fits.
  * Wide intermediates cover products of two full-range magnitudes. */
-typedef int64_t fixed;
-typedef unsigned __int128 wide;
+using fixed = int64_t;
+using wide = unsigned __int128;
 enum { SCALE = 1000000, MAX_DEPTH = 32, XOR = 256 };
 
 struct parser {
@@ -16,7 +16,7 @@ struct parser {
     uint32_t mask;
 };
 
-static fixed fail(struct parser *p, const char *message) {
+static fixed fail(parser *p, const char *message) {
     if (!p->error)
         p->error = message;
     return 0;
@@ -50,7 +50,7 @@ static wide divide(wide value, wide divisor) {
 }
 
 /* Compute a*b/d in raw units with one rounding step. */
-static fixed ratio(struct parser *p, fixed a, fixed b, fixed d) {
+static fixed ratio(parser *p, fixed a, fixed b, fixed d) {
     if (!d)
         return fail(p, "Division by zero");
     uint64_t divisor = magnitude(d);
@@ -62,7 +62,7 @@ static fixed ratio(struct parser *p, fixed a, fixed b, fixed d) {
     return negative ? -(fixed)result : (fixed)result;
 }
 
-static fixed power(struct parser *p, fixed base, fixed exponent) {
+static fixed power(parser *p, fixed base, fixed exponent) {
     if (exponent % SCALE)
         return fail(p, "Integer exponent required");
     if (!base && !exponent)
@@ -81,7 +81,7 @@ static fixed power(struct parser *p, fixed base, fixed exponent) {
     return result;
 }
 
-static fixed factorial(struct parser *p, fixed value) {
+static fixed factorial(parser *p, fixed value) {
     if (value < 0 || value % SCALE)
         return fail(p, "Factorial needs a nonnegative integer");
     fixed result = SCALE;
@@ -113,7 +113,7 @@ static fixed nearest_root(wide target, bool cube) {
     return (fixed)low;
 }
 
-static fixed root(struct parser *p, fixed value, bool cube) {
+static fixed root(parser *p, fixed value, bool cube) {
     if (!cube && value < 0)
         return fail(p, "Negative square root");
     wide target = (wide)magnitude(value) * SCALE;
@@ -128,7 +128,7 @@ static fixed root(struct parser *p, fixed value, bool cube) {
 static const fixed unit = INT64_C(100000000000000000);
 static const fixed pi = INT64_C(314159265358979324);
 
-static fixed natural_log(struct parser *p, fixed x, bool decimal) {
+static fixed natural_log(parser *p, fixed x, bool decimal) {
     if (x <= 0)
         return fail(p, "Log needs positive input");
     /* x = m * 2^k, 1 <= m < 2. Compute ln(m) = 2 atanh((m-1)/(m+1)).
@@ -155,7 +155,7 @@ static fixed natural_log(struct parser *p, fixed x, bool decimal) {
     return ratio(p, ln, SCALE, decimal ? INT64_C(230258509299404568) : unit);
 }
 
-static fixed exponential(struct parser *p, fixed x) {
+static fixed exponential(parser *p, fixed x) {
     if (x >= 30 * SCALE)
         return fail(p, "Overflow");
     if (x <= -15 * SCALE)
@@ -181,7 +181,7 @@ static fixed exponential(struct parser *p, fixed x) {
 
 /* Positive atan(n/d), including d == 0 for asin(1). Reciprocal symmetry
  * and a pi/4 offset reduce the series to |z| <= sqrt(2)-1. */
-static fixed arctangent(struct parser *p, fixed n, fixed d) {
+static fixed arctangent(parser *p, fixed n, fixed d) {
     bool reciprocal = n > d;
     fixed z = reciprocal ? ratio(p, d, unit, n) : ratio(p, n, unit, d);
     fixed angle = 0;
@@ -199,7 +199,7 @@ static fixed arctangent(struct parser *p, fixed n, fixed d) {
 
 enum function { GROUP, SQRT, CBRT, ABS, EXP, LN, LOG, SIN, COS, TAN, ASIN, ACOS, ATAN };
 
-static fixed inverse(struct parser *p, enum function fn, fixed x) {
+static fixed inverse(parser *p, enum function fn, fixed x) {
     fixed angle;
     if (fn == ATAN) {
         angle = arctangent(p, magnitude(x), SCALE);
@@ -218,7 +218,7 @@ static fixed inverse(struct parser *p, enum function fn, fixed x) {
     return p->degrees ? ratio(p, angle, 180 * SCALE, pi) : ratio(p, angle, SCALE, unit);
 }
 
-static fixed trig(struct parser *p, enum function fn, fixed x) {
+static fixed trig(parser *p, enum function fn, fixed x) {
     /* Reduce radians with 35 decimal places before retaining 25.
      * A trillion turns amplify pi error, especially near tangent poles. */
     const wide pi35 = (wide)INT64_C(314159265358979323) * INT64_C(1000000000000000000)
@@ -282,17 +282,17 @@ static fixed trig(struct parser *p, enum function fn, fixed x) {
     return negative_sin == negative_cos ? result : -result;
 }
 
-static bool unsigned_word(const struct parser *p, fixed x) {
+static bool unsigned_word(const parser *p, fixed x) {
     return x >= 0 && x % SCALE == 0 && x / SCALE <= p->mask;
 }
 
-static fixed bad_word(struct parser *p) {
+static fixed bad_word(parser *p) {
     return fail(p, p->bits == 8 ? "Unsigned 8-bit integer required" :
                    p->bits == 16 ? "Unsigned 16-bit integer required" :
                                    "Unsigned 32-bit integer required");
 }
 
-static fixed apply(struct parser *p, int op, fixed x, fixed y) {
+static fixed apply(parser *p, int op, fixed x, fixed y) {
     switch (op) {
     case '+':
     case '-': {
@@ -322,12 +322,12 @@ static fixed apply(struct parser *p, int op, fixed x, fixed y) {
     }
 }
 
-static void spaces(struct parser *p) {
+static void spaces(parser *p) {
     while (*p->at == ' ' || *p->at == '\t' || *p->at == '\n' || *p->at == '\r')
         ++p->at;
 }
 
-static bool take(struct parser *p, const char *token) {
+static bool take(parser *p, const char *token) {
     const char *s = p->at;
     while (*token)
         if (*s++ != *token++)
@@ -346,7 +346,7 @@ static int digit(char c) {
     return 16;
 }
 
-static fixed number(struct parser *p) {
+static fixed number(parser *p) {
     int base = 10;
     if (take(p, "0x") || take(p, "0X"))
         base = 16;
@@ -397,9 +397,9 @@ static int precedence(int op) {
     }
 }
 
-static fixed expression(struct parser *p, int min_rank, unsigned depth);
+static fixed expression(parser *p, int min_rank, unsigned depth);
 
-static fixed atom(struct parser *p, unsigned depth) {
+static fixed atom(parser *p, unsigned depth) {
     spaces(p);
     if (take(p, "+"))
         return expression(p, 7, depth);
@@ -413,15 +413,15 @@ static fixed atom(struct parser *p, unsigned depth) {
     }
     if (take(p, "pi"))
         return 3141593;
-    static const char *const functions[] = {
-        [SQRT] = "sqrt", [CBRT] = "cbrt", [ABS] = "abs", [EXP] = "exp",
-        [LN] = "ln", [LOG] = "log", [SIN] = "sin", [COS] = "cos", [TAN] = "tan",
-        [ASIN] = "asin", [ACOS] = "acos", [ATAN] = "atan"
+    static constexpr struct { function id; const char *name; } functions[] = {
+        {SQRT, "sqrt"}, {CBRT, "cbrt"}, {ABS, "abs"}, {EXP, "exp"},
+        {LN, "ln"}, {LOG, "log"}, {SIN, "sin"}, {COS, "cos"}, {TAN, "tan"},
+        {ASIN, "asin"}, {ACOS, "acos"}, {ATAN, "atan"}
     };
     enum function fn = GROUP;
-    for (unsigned i = SQRT; i <= ATAN; ++i) {
-        if (take(p, functions[i])) {
-            fn = i;
+    for (const auto &candidate : functions) {
+        if (take(p, candidate.name)) {
+            fn = candidate.id;
             if (fn == LOG)
                 take(p, "10");
             break;
@@ -453,7 +453,7 @@ static fixed atom(struct parser *p, unsigned depth) {
 
 /* Precedence climbing. Only powers associate right. The bound also covers
  * deeply nested parentheses, long chains of signs and function calls. */
-static fixed expression(struct parser *p, int min_rank, unsigned depth) {
+static fixed expression(parser *p, int min_rank, unsigned depth) {
     if (depth >= MAX_DEPTH)
         return fail(p, "Expression too deep");
     fixed left = atom(p, depth + 1);
@@ -520,11 +520,11 @@ static void digits(char *s, uint32_t word, unsigned bits, unsigned group) {
 }
 
 bool calc_eval_width(const char *expr, bool degrees, unsigned bits,
-                     char output[64], struct calc_forms *forms) {
-    if (forms) *forms = (struct calc_forms){0};
+                     char output[64], calc_forms *forms) {
+    if (forms) *forms = calc_forms{};
     if (!output)
         return false;
-    struct parser p = { .at = expr ? expr : "", .degrees = degrees, .bits = bits };
+    parser p{expr ? expr : "", nullptr, degrees, bits, 0};
     if (bits == 8 || bits == 16 || bits == 32)
         p.mask = UINT32_MAX >> (32 - bits);
     else
@@ -553,7 +553,7 @@ bool calc_eval_width(const char *expr, bool degrees, unsigned bits,
 }
 
 bool calc_eval_angle(const char *expr, bool degrees, char output[64]) {
-    return calc_eval_width(expr, degrees, 32, output, NULL);
+    return calc_eval_width(expr, degrees, 32, output, nullptr);
 }
 
 bool calc_eval(const char *expr, char output[64]) {

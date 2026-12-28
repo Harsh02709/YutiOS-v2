@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 #define TICKS_PER_SECOND 100u
 
 /* Single bootstrap CPU. Call once with interrupts disabled and logging available.
@@ -22,8 +24,8 @@ uint64_t ticks(void);
 uint64_t irq_count(unsigned irq); /* PIC line 0..15 */
 void wait_ticks(uint64_t n);     /* requires interrupts enabled */
 void platform_idle(void);         /* sleep until an interrupt unless input is ready */
-_Noreturn void reboot(void);
-_Noreturn void shutdown(void);
+YUTI_NORETURN void reboot(void);
+YUTI_NORETURN void shutdown(void);
 
 void cpu_brand(char name[49]); /* NUL-terminated CPUID model or vendor */
 struct rtc_time {
@@ -62,5 +64,6 @@ struct input_event {
 /* Poll from the main loop. On overflow retain the newest events. */
 bool input_poll(struct input_event *out);
 uint64_t input_dropped(void);
+YUTI_END_DECLS
 
 #endif

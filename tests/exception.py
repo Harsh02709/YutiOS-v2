@@ -82,7 +82,7 @@ if __name__ == "__main__":
     # Use the live desktop drawing buffer. MOV [RCX], AL and MOV AL, [RCX]
     # fault on the lower and upper guards. An instruction fetch from the
     # buffer itself must report both present and instruction-fetch bits.
-    pixels = "(unsigned long)'render.c'::pixels"
+    pixels = "(unsigned long)'render.cpp'::pixels"
     test_exception(sys.argv[1], 0x0188, 14, 2, "exception-lower.log", f"{pixels} - 1")
     test_exception(sys.argv[1], 0x018a, 14, 0, "exception-upper.log",
                    f"{pixels} + ((width * height * 4 + 4095) & -4096)")

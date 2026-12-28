@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <yuti/linkage.h>
 
+YUTI_BEGIN_DECLS
 #define FS_HOME "/home/Harsh"
 #define FS_MAX_ENTRIES 64
 /* Length limits exclude the terminating NUL. */
@@ -86,5 +88,6 @@ size_t fs_search_in(const char *directory, const char *query, struct fs_match *m
 uint64_t fs_index_revision(void);
 struct fs_index_stats { size_t files, used, buckets, bytes; };
 struct fs_index_stats fs_index_stats(void);
+YUTI_END_DECLS
 
 #endif

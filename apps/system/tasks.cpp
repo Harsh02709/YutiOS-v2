@@ -21,7 +21,7 @@ static void activate(enum app app, bool close)
     launch(app);
 }
 
-static void resources(struct rect b, int count)
+static void resources(rect b, int count)
 {
     struct memory_stats m = memory_stats();
     size_t used = m.total_pages - m.free_pages;
@@ -30,7 +30,7 @@ static void resources(struct rect b, int count)
     format(running, sizeof running, "%d open   /   %lu s uptime", count, ticks()/TICKS_PER_SECOND);
     text(b.x+26,b.y+64,SMALL,INK,ram);
     text(b.x+b.w-26-measure(SMALL,running),b.y+64,SMALL,MUTED,running);
-    struct rect bar = {b.x+26,b.y+86,b.w-52,5};
+    rect bar = {b.x+26,b.y+86,b.w-52,5};
     round_box(bar,2,BORDER);
     if (m.total_pages) {
         bar.w = (int)(used * bar.w / m.total_pages);
@@ -38,12 +38,13 @@ static void resources(struct rect b, int count)
     }
 }
 
-void tasks_view(struct ui_event e)
+void tasks_view(ui_event e)
 {
     /* If Files closes, Terminal may move up a row. Track its app ID. */
     enum app list[APP_COUNT];
     int count = 0, index = -1;
-    for (enum app app = FILES; app < APP_COUNT; ++app) {
+    for (int i = 0; i < APP_COUNT; ++i) {
+        const auto app = static_cast<enum app>(i);
         if (!windows[app].open)
             continue;
         if (selected == app)
@@ -68,7 +69,7 @@ void tasks_view(struct ui_event e)
         }
     }
     selected = list[index];
-    struct rect b = e.area;
+    rect b = e.area;
     if (e.action == DRAW) {
         text(b.x+26,b.y+22,LARGE,INK,"Task Manager");
         resources(b,count);
@@ -79,10 +80,10 @@ void tasks_view(struct ui_event e)
     if (step > 36) step = 36;
     for (int i = 0; i < count; ++i) {
         enum app app = list[i];
-        struct rect row = {b.x+16,b.y+101+step*i,b.w-32,step-2};
+        rect row = {b.x+16,b.y+101+step*i,b.w-32,step-2};
         int mid = row.y+row.h/2;
-        struct rect focus = {row.x+row.w-163,mid-14,84,28};
-        struct rect close = {row.x+row.w-73,mid-14,67,28};
+        rect focus = {row.x+row.w-163,mid-14,84,28};
+        rect close = {row.x+row.w-73,mid-14,67,28};
         if (e.action == CLICK && inside(row,e.x,e.y)) {
             selected = app;
             if (inside(focus,e.x,e.y))

@@ -80,7 +80,7 @@ and 4,096 logical sectors of 512 bytes. A device error disables I/O for
 that boot. The Linux launcher pins the checked regular file by descriptor,
 rejects links and refuses to resize existing files.
 
-`filesystem/home.c` alternates 1 MiB slots starting at LBA 0 and 2048.
+`filesystem/home.cpp` alternates 1 MiB slots starting at LBA 0 and 2048.
 Odd generations use the first slot. All numeric fields are little-endian.
 The first sector of each slot has the following layout.
 
@@ -94,7 +94,7 @@ The first sector of each slot has the following layout.
 | 24–507 | Reserved, written as zero |
 | 508 | IEEE CRC-32 of the first 508 header bytes |
 
-`filesystem/snapshot.c` encodes a one-byte entry count and parent-first
+`filesystem/snapshot.cpp` encodes a one-byte entry count and parent-first
 records. Each has a one-byte parent number (0 means Home, otherwise an
 earlier directory), kind (1 file, 2 folder), name length, two-byte text
 length and raw name. Files also include their text and a final NUL outside
