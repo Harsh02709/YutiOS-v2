@@ -1,0 +1,38 @@
+Yuti OS v0.1 | Local QEMU kit
+=============================
+
+Yuti OS boots its own x86-64 kernel from a virtual CD. No guest Linux
+installation or hard drive is needed. These commands use a Linux host
+with graphical x86 QEMU installed. Use one CPU, 256 MiB RAM, standard
+VGA and SeaBIOS or OVMF with Secure Boot off. Keep physical disks and
+personal disk images disconnected. The guest runs offline. Files in
+RAM are lost on restart.
+
+Check the unsigned kit
+----------------------
+Open a terminal in the kit directory. Run the following commands and
+check that all four files report OK. REVISION identifies the source commit.
+
+    sha256sum --check SHA256SUMS
+    cat REVISION
+
+Boot the desktop
+----------------
+    qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.iso -serial stdio
+
+1. Click inside QEMU. Press Alt+2 for Terminal. Enter each command
+   on its own line.
+
+       run hello
+       write sky.txt winter solstice
+       letters sky.txt
+
+2. Press Alt+3 for Search. Type solstice and press Enter to open
+   sky.txt in Notes. Press Ctrl+I to compare the letter counts with
+   Terminal, then Esc to return to the note.
+3. Press Alt+6 for System. Press P to inspect live display and input
+   activity. Move the mouse and watch the graph update.
+4. Press Alt+2, type shutdown and press Enter to exit QEMU.
+
+Extract YUTI-OS-v0.1-source.tar.gz for the source and tests. See
+YutiOS/docs/DEMO.md for more examples and YutiOS/docs/BUILD.md to rebuild.
