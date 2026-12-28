@@ -75,3 +75,67 @@ jobs:
           path: build/packages/*/*
           if-no-files-found: error
           retention-days: 14
+
+  draft-assets:
+    name: Verify origin and attach the ISO to a matching v0.1 draft
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.repository_owner == 'Harsh02709'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      # Never check out or execute repository code in this job. Only an
+      # existing, empty draft pinned to this exact build can receive files.
+      - name: Find the owner's draft
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases" |
+            jq -r --arg sha "$GITHUB_SHA" --arg owner "$GITHUB_REPOSITORY_OWNER" '
+              .[] | select(.tag_name == "v0.1" and .draft and .target_commitish == $sha and
+              .author.login == $owner and (.assets | length) == 0) | "id=\(.id)"' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.draft.outputs.id
+        with:
+          name: YUTI-OS-v0.1-QEMU-kit
+          path: kit
+      - name: Match the verified kit to the source revision
+        if: steps.draft.outputs.id
+        run: |
+          set -euo pipefail
+          mkdir upload
+          (
+            cd kit/*/
+            test "$(cat REVISION)" = "$GITHUB_SHA"
+            sha256sum --check --strict SHA256SUMS
+            sha256sum YUTI-OS-v0.1.iso | grep -Fx -f - SHA256SUMS
+            cp YUTI-OS-v0.1.iso ../../upload/
+          )
+          cd upload
+          sha256sum YUTI-OS-v0.1.iso > SHA256SUMS
+      - name: Sign the build provenance
+        if: steps.draft.outputs.id
+        uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661 # v3
+        with:
+          subject-path: upload/YUTI-OS-v0.1.iso
+      - name: Attach files without publishing or replacing anything
+        if: steps.draft.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ steps.draft.outputs.id }}
+        working-directory: upload
+        run: |
+          set -euo pipefail
+          for file in YUTI-OS-v0.1.iso SHA256SUMS; do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID" |
+              jq -e --arg sha "$GITHUB_SHA" '.draft and .tag_name == "v0.1" and .target_commitish == $sha'
+            curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID/assets?name=$file" |
+              jq -e --arg hash "sha256:$(sha256sum "$file" | cut -d' ' -f1)" '.state == "uploaded" and .digest == $hash'
+          done
