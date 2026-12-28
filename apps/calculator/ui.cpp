@@ -268,7 +268,8 @@ static void keyboard(ui_event e) {
     } else if (e.ascii == '\n' || e.ascii == '=') {
         press("=");
     } else if (e.ascii >= 32 && e.ascii <= 126 && !(e.mods & (MOD_CTRL | MOD_ALT))) {
-        press((char[]){e.ascii, 0});
+        const char input[] = {e.ascii, '\0'};
+        press(input);
     }
 }
 

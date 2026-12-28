@@ -481,8 +481,10 @@ static void keyboard(ui_event e)
     case KEY_ENTER:
     case KEY_NUM_ENTER: replace(a, b, "\n"); return;
     default:
-        if (e.ascii >= ' ' && e.ascii <= '~' && !(e.mods & MOD_ALT))
-            replace(a, b, (char[]){e.ascii, '\0'});
+        if (e.ascii >= ' ' && e.ascii <= '~' && !(e.mods & MOD_ALT)) {
+            const char input[] = {e.ascii, '\0'};
+            replace(a, b, input);
+        }
         return;
     }
     row = clamp(row, 0, total - 1);
