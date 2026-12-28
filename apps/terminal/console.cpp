@@ -67,10 +67,10 @@ bool terminal_system(const char *cmd, const char *args) {
         row = available = scroll = 0;
         scrollback[0].length = 0;
     } else if (!strcmp(cmd,"about") || !strcmp(cmd,"version")) {
-        print(OUTPUT,"Yuti OS 0.1   /   x86-64");
+        print(OUTPUT,"Yuti OS 0.1.1   /   x86-64");
         print(HINT,YUTI_CREDIT);
     } else if (!strcmp(cmd,"sysinfo")) {
-        print(OUTPUT,"Yuti OS 0.1   /   %s   /   %d x %d",cpu,width,height);
+        print(OUTPUT,"Yuti OS 0.1.1   /   %s   /   %d x %d",cpu,width,height);
         print(OUTPUT,"%zu KiB free   /   uptime %lu s",m.free_pages*4,ticks()/TICKS_PER_SECOND);
         print(OUTPUT,"IRQs: timer %lu, keyboard %lu, mouse %lu",irq_count(0),irq_count(1),irq_count(12));
     } else if (!strcmp(cmd,"memory")) {
@@ -226,7 +226,7 @@ static void draw(rect b) {
 
 bool terminal_ui(ui_event e) {
     if (!started) {
-        print(OUTPUT,"Yuti OS 0.1   /   Type help to list commands.");
+        print(OUTPUT,"Yuti OS 0.1.1   /   Type help to list commands.");
         print(HINT,YUTI_CREDIT);
         print(HINT,"%s",home_message());
         if (home_writable())

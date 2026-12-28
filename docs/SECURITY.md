@@ -1,4 +1,4 @@
-# Security boundaries in Yuti OS 0.1
+# Security boundaries in Yuti OS 0.1.1
 
 Use **QEMU with disposable test data**. Keep the host bootloader, physical
 disks and personal files out of every experiment. Run the repository tools

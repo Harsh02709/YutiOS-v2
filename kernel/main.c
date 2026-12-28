@@ -48,7 +48,7 @@ _Noreturn void kernel_main(void) {
     /* Start with serial output so a failure before the first pixel still
      * leaves a trace in QEMU. The boot tests follow these same messages. */
     serial_init();
-    klog("INFO", "Yuti OS 0.1 kernel entry");
+    klog("INFO", "Yuti OS 0.1.1 kernel entry");
     if (!LIMINE_BASE_REVISION_SUPPORTED) panic("unsupported Limine revision");
     init_memory();
     paging_init(direct.response->offset);
@@ -59,6 +59,7 @@ _Noreturn void kernel_main(void) {
     splash();
     klog("INFO", "splash presented");
     platform_init();
+    const uint64_t splash_start = ticks();
     /* User programs rely on timer interrupts for their execution budget.
      * Wait for evidence that the interrupt path works before entering them. */
     wait_ticks(2);
@@ -67,5 +68,11 @@ _Noreturn void kernel_main(void) {
     scheduler_init();
     prepare_wallpaper();
     klog("INFO", "wallpaper ready");
+    /* Boot checks and rendering count toward the 5.5-second splash.
+     * Sleep on interrupts only for the remaining time. */
+    const uint64_t splash_ticks = 5 * TICKS_PER_SECOND + TICKS_PER_SECOND / 2;
+    const uint64_t elapsed = ticks() - splash_start;
+    if (elapsed < splash_ticks)
+        wait_ticks(splash_ticks - elapsed);
     desktop();
 }

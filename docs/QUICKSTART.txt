@@ -1,4 +1,4 @@
-Yuti OS v0.1 | Local QEMU kit
+Yuti OS v0.1.1 | Local QEMU kit
 =============================
 
 Yuti OS boots its own x86-64 kernel from a virtual CD. No guest Linux
@@ -18,7 +18,7 @@ check that all four files report OK. REVISION identifies the source commit.
 
 Boot the desktop
 ----------------
-    qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.iso -serial stdio
+    qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.1.iso -serial stdio
 
 1. Click inside QEMU. Press Alt+2 for Terminal. Enter each command
    on its own line.
@@ -34,5 +34,5 @@ Boot the desktop
    activity. Move the mouse and watch the graph update.
 4. Press Alt+2, type shutdown and press Enter to exit QEMU.
 
-Extract YUTI-OS-v0.1-source.tar.gz for the source and tests. See
+Extract YUTI-OS-v0.1.1-source.tar.gz for the source and tests. See
 YutiOS/docs/DEMO.md for more examples and YutiOS/docs/BUILD.md to rebuild.

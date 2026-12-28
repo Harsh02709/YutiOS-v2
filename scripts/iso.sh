@@ -20,7 +20,7 @@ cp "$loader"/limine-bios.sys "$loader"/limine-bios-cd.bin \
     "$loader"/limine-uefi-cd.bin "$loader"/LICENSE "$stage/boot/limine/"
 cp assets/DejaVu-LICENSE.txt "$stage/"
 cat > "$stage/ORIGIN.TXT" <<'ORIGIN'
-Yuti OS v0.1
+Yuti OS v0.1.1
 Created by Harsh Khatri (GitHub @Harsh02709)
 https://github.com/Harsh02709/YutiOS-v2
 Compare the ISO with the SHA-256 checksum on the official release page.

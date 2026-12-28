@@ -5,7 +5,7 @@
 | make test-unit | Host assertions on runtime, memory, input, files, editor, search, calculator, graphics and QMP startup |
 | make test-boot | New offline SeaBIOS guest, serial markers through desktop, one entry and no panic |
 | make test-uefi | Boot OVMF, run hello, wc, letters, duet and hello again, check output and frame recovery, then assert shutdown. Set OVMF to an OVMF_CODE_4M.fd path if needed |
-| make test-splash | Pause at platform initialization to inspect the real splash title, version and amber seam, then continue boot |
+| make test-splash | Check the Y logo, creator credit and splash duration during an uninterrupted boot into the desktop |
 | make test-exceptions | GDB on private QEMU sockets triggers guest faults and checks vector, error, instruction address and registers |
 | make test-integration | QMP injects actual key and mouse events. Checks framebuffer text against glyphs, app events, reboot and clean shutdown |
 | make test-storage | Throwaway images, refusal checks, GUI and terminal saves, snapshot CRCs, reboots, Search, recovery and corruption |

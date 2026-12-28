@@ -33,10 +33,10 @@ See [Home snapshots](STORAGE.md) for the dedicated test image and limits.
 ## Try a prebuilt ISO
 
 With graphical QEMU installed, run this from the directory containing
-`YUTI-OS-v0.1.iso`. This starts an offline, RAM-only guest with a CD.
+`YUTI-OS-v0.1.1.iso`. This starts an offline, RAM-only guest with a CD.
 
 ```sh
-qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.iso -serial stdio
+qemu-system-x86_64 -machine pc -accel tcg -smp 1 -m 256M -vga std -nic none -boot d -cdrom YUTI-OS-v0.1.1.iso -serial stdio
 ```
 
 For the optional Home disk, use the repository launcher instead. It selects

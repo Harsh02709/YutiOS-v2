@@ -89,7 +89,7 @@ bool system_ui(ui_event e) {
     }
     if (e.action != DRAW) return true;
     int x = b.x + 26, y = b.y + 22;
-    text(x,y,LARGE,INK,"Yuti OS 0.1");
+    text(x,y,LARGE,INK,"Yuti OS 0.1.1");
     text(x,y+36,BODY,MUTED,"x86-64   /   Monolithic kernel   /   Single CPU");
     static const char *labels[] = {
         "CPU", "Uptime", "Display", "Free memory", "Heap in use", "RAM volume",

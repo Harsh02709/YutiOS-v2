@@ -7,7 +7,7 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "YUTI-OS-v0.1"
+NAME = "YUTI-OS-v0.1.1"
 
 
 def digest(path):
